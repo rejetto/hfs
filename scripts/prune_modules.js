@@ -20,7 +20,7 @@ for (const f of [
 ])
     fs.rmSync(f, { recursive: true, force: true })
 fs.rmSync('@peculiar/x509/build/x509.es.js', { force: true })
-for (const fn of glob.sync(['fs-x-attributes/prebuilds/win32-*', '**/*.map', '**/*.tsbuildinfo', '**/*.bak', '**/*.ts', '**/license', '**/*.md']))
+for (const fn of glob.sync(['**/*.map', '**/*.tsbuildinfo', '**/*.bak', '**/*.ts', '**/license', '**/*.md']))
     fs.unlinkSync(fn)
 
 console.log('pruning lodash')
