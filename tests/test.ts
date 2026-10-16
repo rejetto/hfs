@@ -99,6 +99,7 @@ const srp6aNimbusRoutines = new srp.SRPRoutines(new srp.SRPParameters())
 // these tests use separate child processes, temporary directories and ports; shared-server tests stay serial
 describe('isolated servers', { concurrency: 4 }, () => {
     require('./extract.test')
+    require('./plugin-search.test')
     require('./listing-prefetch.test')
     require('./acme-config.test')
     require('./plugin-version-required.test')
@@ -446,12 +447,18 @@ describe('basics', () => {
             creationMin: new Date(st.birthtimeMs - 1).toISOString(), creationMax: new Date(st.birthtimeMs + 1).toISOString(),
             mtimeMin: new Date(st.mtimeMs - 1).toISOString(), mtimeMax: new Date(st.mtimeMs + 1).toISOString() }
         await reqList('/f1/', { inList: ['f2/alfa.txt'], outList: ['f2/', 'page/', 'page/gpl.png'] }, params)()
+        const prefixed = Object.fromEntries(Object.entries(params).map(([key, value]) =>
+            ['search' + key[0].toUpperCase() + key.slice(1), value]))
+        await reqList('/f1/', { inList: ['f2/alfa.txt'], outList: ['f2/', 'page/', 'page/gpl.png'] }, prefixed)()
         await reqList('/f1/', { outList: ['f2/alfa.txt'] }, { mtimeMax: new Date(st.mtimeMs - 1).toISOString() })()
         await reqList('/f1/', { outList: ['f2/alfa.txt'] }, { creationMin: new Date(st.birthtimeMs + 1).toISOString() })()
         await reqList('/f1/', { outList: ['f2/alfa.txt'] }, { sizeMax: '0' })()
-        for (const invalid of [{ sizeMin: '-1' }, { sizeMax: 'abc' }, { mtimeMin: 'invalid' }, { sizeMin: '2', sizeMax: '1' }])
+        for (const invalid of [{ sizeMin: '-1' }, { sizeMax: 'abc' }, { mtimeMin: 'invalid' }, { sizeMin: '2', sizeMax: '1' }]) {
             await reqList('/f1/', 400, invalid)()
-        const url = '/f1/?' + new URLSearchParams({ get: 'zip', ...params })
+            await reqList('/f1/', 400, Object.fromEntries(Object.entries(invalid).map(([key, value]) =>
+                ['search' + key[0].toUpperCase() + key.slice(1), value])))()
+        }
+        const url = '/f1/?' + new URLSearchParams({ get: 'zip', ...prefixed })
         const { body } = await httpWithBody(BASE_URL + url, { path: url })
         const paths = (await unzipper.Open.buffer(body!)).files.map(x => x.path)
         throwIf(!paths.includes('f2/alfa.txt') || paths.some(x => x !== 'f2/alfa.txt'))
