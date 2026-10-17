@@ -101,6 +101,7 @@ describe('isolated servers', { concurrency: 4 }, () => {
     require('./extract.test')
     require('./plugin-search.test')
     require('./listing-prefetch.test')
+    require('./directory-cache-status.test')
     require('./acme-config.test')
     require('./plugin-version-required.test')
     require('./shutdown.test')
