@@ -3,7 +3,7 @@
 import compress from 'koa-compress'
 import Koa from 'koa'
 import { API_URI, DEV, HTTP_TEMPORARY_REDIRECT_KEEP_METHOD, HTTP_UNAUTHORIZED } from './const'
-import { ALLOW_SESSION_IP_CHANGE, CFG, DAY, escapeHTML, hasDirTraversal, isLocalHost, netMatches, normalizeHost, normalizeIp, readRequestBodyLimited, splitAt, try_, tryJson } from './misc'
+import { ALLOW_SESSION_IP_CHANGE, CFG, DAY, escapeHTML, hasDirTraversal, isLocalHost, netMatches, normalizeHost, normalizeIp, readRequestBodyLimited, splitAt, try_, tryJson, urlHasHost } from './misc'
 import { applyBlock } from './block'
 import { Account, accountCanLogin, accounts, getAccount, getFromAccount } from './perm'
 import { Connection, socket2connection, updateConnectionForCtx } from './connections'
@@ -220,7 +220,7 @@ export const prepareState: Koa.Middleware = async (ctx, next) => {
             if (fetchSite)
                 return fetchSite === 'same-site' || fetchSite === 'cross-site'
             const referer = ctx.get('referer')
-            return !referer || try_(() => new URL(referer).host.toLowerCase() !== ctx.host.toLowerCase(), () => true)
+            return !referer || !urlHasHost(referer, ctx.host)
         }
     }
 
