@@ -6,7 +6,7 @@ import { uploadWriter } from './upload'
 import { HTTP_BAD_REQUEST, HTTP_FOOL, HTTP_MESSAGES } from './cross-const'
 import { escapeHTML } from './misc'
 import { onFirstEvent } from './first'
-import { makeMatcher, try_ } from './cross'
+import { makeMatcher, try_, urlHasHost } from './cross'
 import { defineConfig } from './config'
 import { finished, pipeline } from 'node:stream/promises'
 
@@ -104,9 +104,7 @@ export async function handleMultipartUpload(ctx: Koa.Context, node: VfsNodeWithP
             return fetchSite !== 'same-origin' && fetchSite !== 'none'
         if (!origin)
             return false // missing browser metadata preserves non-browser and legacy upload clients
-        // compare hosts because TLS termination can make the public and internal protocols differ
-        return try_(() => new URL(origin).host.toLowerCase() !== ctx.host.toLowerCase(),
-            () => true)
+        return !urlHasHost(origin, ctx.host)
     }
 
     async function subfolderBlocksUpload(fn: string) {

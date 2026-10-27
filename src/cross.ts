@@ -453,6 +453,11 @@ export function normalizeHost(host: string) {
     return host[0] === '[' ? host.slice(1, host.indexOf(']')) : host.split(':')[0]!
 }
 
+// compare only hosts, because TLS termination can make the public and internal protocols differ
+export function urlHasHost(url: string, host: string) {
+    return try_(() => new URL(url).host.toLowerCase() === host.toLowerCase(), () => false)
+}
+
 export function isIpLocalHost(ip: string) {
     return ip === '::1' || /^(?:::ffff:)?127\.0\.0\.1$/i.test(ip)
 }

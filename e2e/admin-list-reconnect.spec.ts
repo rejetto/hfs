@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 
 declare global {
     interface Window {
-        sources: { url: string, onopen?: () => void, onerror?: () => void,
+        sources: { url: string, onopen?: () => void, onerror?: () => void, onclose?: (event: { code: number }) => void,
             onmessage?: (event: { data: string }) => void }[]
     }
 }
@@ -13,9 +13,12 @@ test('list retries preserve complete snapshots only within their window', async 
     await page.addInitScript(() => {
         Object.assign(window, { HFS: { lang: { en: {} }, session: { username: 'admin', isAdmin: true } } })
         class Source {
+            static CONNECTING = 0
+            static OPEN = 1
+            static CLOSED = 3
             static all: Source[] = []
             OPEN = 1
-            CLOSED = 2
+            CLOSED = 3
             readyState = 1
             onopen?: () => void
             onerror?: () => void
@@ -23,7 +26,14 @@ test('list retries preserve complete snapshots only within their window', async 
             constructor(public url: string) { Source.all.push(this) }
             close() { this.readyState = this.CLOSED }
         }
-        Object.assign(window, { EventSource: Source, sources: Source.all })
+        class OfflineEventSource extends Source {
+            constructor(url: string) {
+                super(url)
+                // the simulated outage also prevents the fallback handshake
+                queueMicrotask(() => this.onerror?.())
+            }
+        }
+        Object.assign(window, { WebSocket: Source, EventSource: OfflineEventSource, sources: Source.all })
     })
     await page.route('**/~/api/refresh_session', route => route.fulfill({ json: { username: 'admin', isAdmin: true } }))
     await page.route('**/src/MonitorPage.ts*', route => route.fulfill({
@@ -104,7 +114,11 @@ test('list retries preserve complete snapshots only within their window', async 
         }, data)
     }
     async function disconnect() {
-        await page.evaluate(() => window.sources.at(-1)!.onerror?.())
+        await page.evaluate(() => {
+            const source = window.sources.at(-1)!
+            source.onerror?.()
+            source.onclose?.({ code: 1006 })
+        })
     }
     async function skipInitial() {
         return page.evaluate(() => new URL(window.sources.at(-1)!.url, location.href).searchParams.get('skipInitial'))
