@@ -99,6 +99,8 @@ const srp6aNimbusRoutines = new srp.SRPRoutines(new srp.SRPParameters())
 
 // these tests use separate child processes, temporary directories and ports; shared-server tests stay serial
 describe('isolated servers', { concurrency: 4 }, () => {
+    // start the longest test first so its reload waits overlap other tests
+    require('./plugin-server-cleanup.test')
     require('./extract.test')
     require('./plugin-search.test')
     require('./listing-prefetch.test')
@@ -111,7 +113,6 @@ describe('isolated servers', { concurrency: 4 }, () => {
     require('./unfinished-upload-visibility.test')
     require('./xml-upload-approval.test')
     require('./webdav-streaming.test')
-    require('./plugin-server-cleanup.test')
     require('./create-admin.test')
     require('./env-bootstrap.test')
     require('./search-pattern.test')
