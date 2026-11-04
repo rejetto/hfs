@@ -90,7 +90,7 @@
     "@napi-rs/xattr": "1.0.3",
     "@rejetto/kvstorage": "^0.18.1",
     "@rejetto/nat-upnp": "^2.1.4",
-    "acme-client": "^5.4.0",
+    "@rejetto/acme-client": "^1.0.0",
     "busboy": "^1.6.0",
     "crc-32": "^1.2.2",
     "fast-glob": "^3.3.3",
