@@ -6,14 +6,14 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { makeSearchMatcher, pattern2filter } from '../src/searchPattern'
-import { makeMatcher } from '../src/cross'
+import unzipper from 'unzipper'
+import { pattern2filter } from '../src/searchPattern'
 
 test('a lone search wildcard keeps its matching rules with no regex timeout budget', () => {
     const filter = pattern2filter('*', { remaining: 0 })
-    const expected = makeMatcher('*', false, false)
-    for (const name of ['file.txt', '.hidden', '', 'é'])
-        assert.equal(filter(name), expected(name), name)
+    assert.equal(filter(''), false)
+    for (const name of ['file.txt', '.hidden', 'é'])
+        assert.equal(filter(name), true, name)
 })
 
 test('guarded searches charge matching time against their shared budget', () => {
@@ -23,43 +23,76 @@ test('guarded searches charge matching time against their shared budget', () => 
     assert.ok(budget.remaining <= 0)
 })
 
-test('search wildcard normalization preserves the existing matcher grammar', () => {
-    const patterns = ['*', '?*', '*?*?*', '.*?*', 'a*?*b', '*?*.txt', '*?*|report*', '!*.mp3',
-        '{report,bar}*', 'file[0-9]*', '[ab]*?*', '[[:alpha:]]*?*', '(ab)+Z*', 'a+b*',
-        'literal\\+name', '"*?"*', '\\**?*', '(?=a)a*?*', '(?:a|b)*?*', '(a*?*|b*)',
-        '(*?*', '{a,*?*', '[*?*', 'é*?*', 'Σ*?*', 'k*?*', '*?*/tail', '*?*\n', '*?+', 'a*?+b', '*\\\\*']
-    const values = ['', '.', '..', '.a', '.ab', 'a', 'ab', 'aaab', 'b', 'ababZtail',
-        'REPORT.pdf', 'BAR.txt', 'FILE2.txt', 'audio.MP3', 'literal+name', '*?', 'a*b',
-        'Éab', 'σab', 'ςab', 'Kab', 'Kab', 'a\nb', 'ab\n', '[ab]', 'a/tail', 'a\\b']
-    for (const pattern of patterns) {
-        const expected = makeMatcher(pattern, false, false), actual = makeSearchMatcher(pattern)
-        for (const value of values)
-            assert.equal(actual(value), expected(value), JSON.stringify({ pattern, value }))
-    }
-    const normalized = makeSearchMatcher('*?'.repeat(9) + 'z')
-    assert.equal(normalized('a'.repeat(64)), false)
-    assert.equal(normalized('a'.repeat(64) + 'z'), true)
+test('comment wildcards match slashes as ordinary characters', () => {
+    const match = (glob: string, text: string) => pattern2filter(glob)(text)
+    for (const text of ['album/foto1.jpg', 'album-foto1.jpg', 'album/foto🎵.jpg'])
+        assert.ok(match('foto?.jpg', text), text)
+    assert.ok(match('foto?.jpg', 'foto/.jpg'))
+    assert.ok(match('inizio*fine', 'inizio/un/commento/fine'))
+    assert.equal(match('foto[^/].jpg', 'foto/.jpg'), false)
+    assert.ok(match('foto[^/]?"-x"*', 'foto1/"-x"'))
+    assert.equal(match('foto[^/]?"-x"*', 'foto//"-x"'), false)
+    // a stray bracket makes picomatch repair its output, and wildcards must be translated on that path too
+    assert.ok(match('foto]?x*', 'foto]/x'))
+    assert.equal(match('foto][^/]?x*', 'foto]//x'), false)
+    assert.ok(match('cartella/?oto*', 'cartella/.oto'))
 })
 
-test('search preserves wildcard syntax and interrupts expensive JSON, SSE and ZIP filters', { timeout: 30000 }, async t => {
+test('search patterns match the supplied text, Unicode wildcards and extensions', () => {
+    const examples = [
+        ['folder', 'folder/README.TXT', true],
+        ['*.txt', 'README.TXT', true],
+        ['*.txt', 'README.TXT.bak', false],
+        ['*.txt', 'readmetxt', false],
+        ['file*', 'FILENAME.txt', true],
+        ['file*', 'somefile.txt', false],
+        ['file?.txt', 'file🎵.txt', true],
+        ['file?.txt', 'file🎵🎵.txt', false],
+        ['!*.mp3|*.wav', 'audio.wav', false],
+        ['!*.mp3|*.wav', 'audio.txt', true],
+        ['!*.mp3', 'file\n.txt', false],
+        ['**', '.hidden', false],
+        ['folder/**', 'folder', true],
+        ['.*', '.hidden', true],
+        ['*.*', 'file.', false],
+        ['file.*', 'file..', false],
+        ['file.*', 'file..txt', true],
+        ['file.*|doc.*', 'file.', false],
+        ['*(file.*|doc.*)', 'file.', false],
+        ['file.**', 'file.\n', true],
+        ['(file.*)txt', 'file.txt', true],
+        ['file.*.txt', 'file..txt', true],
+        ['file.*.txt', 'file.\n.txt', false],
+        // double quotes are ordinary characters, not delimiters of literal text
+        ['"my file"', 'a "my file" b', true],
+        ['"my file"', 'my file', false],
+        ['*".tar"*', 'a".tar"', true],
+        ['*".tar"*', 'a.tar', false],
+        ['my"file', 'a my"file', true],
+        ['\\"hi\\"', 'say "hi"', true],
+        ['\\"hi\\"', 'say hi', false],
+    ] as const
+    for (const [pattern, name, expected] of examples)
+        assert.equal(pattern2filter(pattern)(name), expected, JSON.stringify({ pattern, name }))
+})
+
+test('unsupported or oversized search patterns fail when compiled', () => {
+    for (const pattern of ['(?=file)file*', '!(?=file)file*', '(ab)\\1*'])
+        assert.throws(() => pattern2filter(pattern), /Invalid or unsupported search pattern/)
+    assert.throws(() => pattern2filter('a'.repeat(4097)), /4096 characters/)
+})
+
+test('JSON, SSE and ZIP use the same wildcard search', { timeout: 30000 }, async t => {
     const cwd = await mkdtemp(join(tmpdir(), 'hfs-search-pattern-'))
-    const normal = join(cwd, 'normal'), slow = join(cwd, 'slow')
+    const normal = join(cwd, 'normal')
     await mkdir(normal)
-    await mkdir(slow)
     const names = ['REPORT.pdf', 'BAR.txt', 'FILE2.txt', 'audio.wav', 'audio.MP3', 'audio2mp3', 'ababZtail', 'aaabtail', 'literal+name']
     await Promise.all(names.map(name => writeFile(join(normal, name), name)))
-    const longName = 'a'.repeat(64)
-    await writeFile(join(slow, longName), 'content')
-    await writeFile(join(slow, 'descript.ion'), longName + ' ' + longName + '\n')
-    await writeFile(join(cwd, 'large-source'), 'content')
-    await writeFile(join(cwd, 'descript.ion'), 'large-source ' + 'a'.repeat(16) + '\n')
+    await writeFile(join(normal, 'descript.ion'), 'FILE2.txt Review2\nBAR.txt Foto/estate\n')
     await writeFile(join(cwd, 'config.yaml'), JSON.stringify({
         port: 0, https_port: -1, listen_interface: '127.0.0.1', open_browser_at_start: false,
         enable_plugins: [], log: '', error_log: '', upnp: false, auto_check_update: false,
-        vfs: { children: [{ name: 'normal', source: normal }, { name: 'slow', source: slow },
-            { name: 'large', children: Array.from({ length: 10000 }, (_, i) => ({
-                name: 'a'.repeat(16) + i, source: join(cwd, 'large-source'),
-            })) }] },
+        vfs: { children: [{ name: 'normal', source: normal }] },
     }))
     const child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts', '--cwd', cwd, '--no-central'], {
         cwd: resolve(__dirname, '..'), stdio: ['ignore', 'pipe', 'pipe'],
@@ -107,67 +140,26 @@ test('search preserves wildcard syntax and interrupts expensive JSON, SSE and ZI
     }
     const combined = await list({ uri: '/normal/', search: 'file?', fileMask: '*.txt' })
     assert.deepEqual((await combined.json()).list.map((entry: { n: string }) => entry.n), ['FILE2.txt'])
-    const large = await list({ uri: '/large/', search: '*' })
-    assert.equal(large.status, 200, await large.clone().text())
-    assert.equal((await large.json()).list.length, 10000, 'cheap matching does not charge VM setup against the budget')
-    const flat = '*?'.repeat(9) + 'z'
-    const grouped = '(a+)+z*'
-    // under load the per-match watchdog can fire before the cumulative budget runs out
-    const matchingTimeError = /total matching time limit|Search pattern takes too long to evaluate/
-    for (const field of ['search', 'fileMask', 'searchComment']) {
-        const cumulative = await list({ uri: '/large/', [field]: grouped })
-        assert.equal(cumulative.status, 400, await cumulative.clone().text())
-        assert.match(await cumulative.text(), matchingTimeError)
+    const comment = await list({ uri: '/normal/', searchComment: 'review?' })
+    assert.deepEqual((await comment.json()).list.map((entry: { n: string }) => entry.n), ['FILE2.txt'])
+    for (const searchComment of ['foto', 'estate', 'f?to/estate']) {
+        const response = await list({ uri: '/normal/', searchComment })
+        assert.deepEqual((await response.json()).list.map((entry: { n: string }) => entry.n), ['BAR.txt'], searchComment)
     }
-    const combinedBudget = await list({ uri: '/large/', search: '!' + grouped,
-        fileMask: '!' + grouped, searchComment: '!' + grouped })
-    assert.equal(combinedBudget.status, 400, await combinedBudget.clone().text())
-    assert.match(await combinedBudget.text(), matchingTimeError)
-    for (const field of ['search', 'fileMask', 'searchComment']) {
-        const response = await list({ uri: '/slow/', [field]: flat })
-        assert.equal(response.status, 200, await response.clone().text())
-        assert.deepEqual((await response.json()).list, [])
-    }
-    for (const [field, pattern] of [['search', grouped], ['fileMask', grouped], ['searchComment', grouped]]) {
-        const response = await list({ uri: '/slow/', [field]: pattern })
-        assert.equal(response.status, 400, field + ': ' + await response.clone().text())
-        assert.match(await response.text(), /Search pattern takes too long/)
-    }
-    const literal = await list({ uri: '/slow/', search: flat, wild: 'no' })
-    assert.equal(literal.status, 200)
-    assert.deepEqual((await literal.json()).list, [])
-    const sse = await list({ uri: '/slow/', search: grouped }, { accept: 'text/event-stream' })
+    const sse = await list({ uri: '/normal/', search: 'file?.txt' }, { accept: 'text/event-stream' })
     assert.equal(sse.status, 200)
-    assert.match(await sse.text(), /Search pattern takes too long/)
-    const cumulativeSse = await list({ uri: '/large/', search: grouped }, { accept: 'text/event-stream' })
-    assert.equal(cumulativeSse.status, 200)
-    assert.match(await cumulativeSse.text(), matchingTimeError)
-    const start = performance.now()
-    const [rejected, ordinary] = await Promise.all([
-        list({ uri: '/slow/', search: grouped }),
-        list({ uri: '/normal/' }),
-    ])
-    assert.equal(rejected.status, 400)
-    assert.equal(ordinary.status, 200)
-    assert.ok(performance.now() - start < 2000, 'ordinary requests remain responsive')
-    const zipQuery = new URLSearchParams({ get: 'zip', search: grouped })
-    const early = await send('/slow/?' + zipQuery)
-    assert.equal(early.status, 400, await early.text())
-    const cumulativeEarly = await send('/large/?' + zipQuery)
-    assert.equal(cumulativeEarly.status, 400, await cumulativeEarly.text())
-    const config = await send('/~/api/set_config', { method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-hfs-anti-csrf': '1' },
-        body: JSON.stringify({ values: { zip_calculate_size_for_seconds: 0 } }),
-    })
-    assert.equal(config.status, 200, await config.text())
-    const late = await send('/slow/?' + zipQuery).then(async response => ({
-        status: response.status, complete: await response.arrayBuffer().then(() => true, () => false),
-    }), () => ({ status: 0, complete: false }))
-    assert.ok(late.status === 400 || !late.complete, 'a late timeout rejects or aborts the archive')
-    const cumulativeLate = await send('/large/?' + zipQuery).then(async response => ({
-        status: response.status, complete: await response.arrayBuffer().then(() => true, () => false),
-    }), () => ({ status: 0, complete: false }))
-    assert.ok(cumulativeLate.status === 400 || !cumulativeLate.complete, 'a late total budget rejects or aborts the archive')
+    assert.match(await sse.text(), /FILE2\.txt/)
+    for (const field of ['search', 'fileMask', 'searchComment']) {
+        const response = await list({ uri: '/normal/', [field]: '(?=file)file*' })
+        assert.equal(response.status, 400, await response.clone().text())
+        assert.match(await response.text(), /Invalid or unsupported search pattern/)
+    }
+    const zip = await send('/?' + new URLSearchParams({ get: 'zip', search: 'file?.txt' }))
+    assert.equal(zip.status, 200, await zip.clone().text())
+    const files = (await unzipper.Open.buffer(Buffer.from(await zip.arrayBuffer()))).files
+    assert.deepEqual(files.map(file => file.path), ['normal/FILE2.txt'])
+    const rejected = await send('/normal/?' + new URLSearchParams({ get: 'zip', search: '(?=file)file*' }))
+    assert.equal(rejected.status, 400, await rejected.text())
     assert.equal((await list({ uri: '/normal/' })).status, 200)
     assert.doesNotMatch(output, /unhandledRejection|UnhandledPromiseRejection/)
 
@@ -176,7 +168,6 @@ test('search preserves wildcard syntax and interrupts expensive JSON, SSE and ZI
     }
 
     function send(path: string, init: RequestInit = {}) {
-        // leave room for virtual filesystem I/O in the 10,000-entry fixture
         return fetch(base + path, { ...init, signal: AbortSignal.timeout(5000) })
     }
 })

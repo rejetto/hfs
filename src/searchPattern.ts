@@ -1,102 +1,123 @@
 import picomatch from 'picomatch/lib/picomatch'
-import { hasNestedMatcherQuantifiers } from './cross'
-import { createContext, Script } from 'node:vm'
-import { basename } from 'path'
 import _ from 'lodash'
 import { ApiError } from './ApiError'
 import { HTTP_BAD_REQUEST } from './cross-const'
 
-const searchMatcherContext = createContext({ makeSearchMatcher, now: () => performance.now(),
-    pattern: '', matcher: undefined, value: '', elapsed: undefined })
-const compileSearchMatcher = new Script('makeSearchMatcher(pattern)')
-const testSearchMatcher = new Script('{ const start = now(); try { matcher(value) } finally { elapsed = now() - start } }')
+// re2js publishes one set of ESM declarations for both entry points
+const { RE2JS, RE2JSCompileException, RE2JSSyntaxException }:
+    typeof import('re2js', { with: { 'resolution-mode': 'import' } }) = require('re2js')
 
-export function pattern2filter(pattern: string, budget?: { remaining: number }){
+const MAX_PATTERN_LENGTH = 4096
+
+const ANY_CHARACTER = String.raw`[\s\S]`
+
+export function pattern2filter(pattern: string, budget?: { remaining: number }) {
     if (!pattern) return () => true
-    // short literal terms cannot backtrack, so ordinary searches do not need a timeout per entry
+    if (pattern.length > MAX_PATTERN_LENGTH)
+        throw new ApiError(HTTP_BAD_REQUEST, `Search patterns are limited to ${MAX_PATTERN_LENGTH} characters`)
+    // short literal terms need no glob translation or matching budget
     if (pattern.length <= 128 && !/[^\p{L}\p{N}_. -]/u.test(pattern)) {
         const literal = new RegExp(_.escapeRegExp(pattern), 'i')
-        return (value: string) => literal.test(basename(value || ''))
+        return (value: string) => literal.test(value || '')
     }
-    // a lone wildcard or one next to bounded literal text cannot cause combinatorial backtracking
-    if (pattern.length <= 128 && /^(?:\*[\p{L}\p{N}.]*|[\p{L}\p{N}.]+\*)$/u.test(pattern)) {
-        const matcher = makeSearchMatcher(pattern)
-        return (value: string) => matcher(basename(value || ''))
+    if (pattern === '*') return Boolean
+    const simple = pattern.length <= 128 && /^(?:\*[\p{L}\p{N}.]+|[\p{L}\p{N}.]+\*)$/u.test(pattern)
+    if (simple && !pattern.endsWith('.*')) {
+        // one end wildcard with an escaped literal only needs a fixed prefix or suffix check
+        const suffix = pattern.startsWith('*')
+        const term = _.escapeRegExp(suffix ? pattern.slice(1) : pattern.slice(0, -1))
+        const literal = new RegExp(suffix ? term + '$' : '^' + term, 'i')
+        return (value: string) => literal.test(value || '')
     }
-    searchMatcherContext.pattern = pattern.includes('*') ? pattern // if you specify *, we'll respect its position
-        : pattern.split('|').map(x => `*${x}*`).join('|')
-    const matcher = run(compileSearchMatcher, 100)
-    return (s: string): boolean => {
-        if (budget && budget.remaining <= 0)
-            throw new ApiError(HTTP_BAD_REQUEST, "Search patterns exceeded the total matching time limit")
-        // matching is synchronous, so filters can share the context without retaining each other's state
-        searchMatcherContext.matcher = matcher
-        searchMatcherContext.value = basename(s || '')
-        // this limit is on elapsed time, so on a busy machine a few milliseconds would also stop a harmless pattern.
-        // It can be generous because the total for the request is limited by the budget anyway. We'll use a different solution in the next version.
-        const result = run(testSearchMatcher, 50)
-        if (budget && budget.remaining <= 0)
+    const matcher = makeSearchMatcher(pattern.includes('*') ? pattern // explicit stars stay where they are
+        : pattern.split('|').map(term => `*${term}*`).join('|'))
+    if (!budget || simple) return matcher
+    return (value: string) => {
+        const start = performance.now()
+        const result = budget.remaining > 0 && matcher(value)
+        budget.remaining -= performance.now() - start
+        if (budget.remaining <= 0)
             throw new ApiError(HTTP_BAD_REQUEST, "Search patterns exceeded the total matching time limit")
         return result
-    }
-
-    function run(script: Script, timeout: number) {
-        const start = performance.now()
-        try {
-            // interrupt expensive regexes without changing the supported wildcard grammar
-            return script.runInContext(searchMatcherContext, { timeout })
-        }
-        catch (error) {
-            if ((error as NodeJS.ErrnoException).code === 'ERR_SCRIPT_EXECUTION_TIMEOUT')
-                throw new ApiError(HTTP_BAD_REQUEST, "Search pattern takes too long to evaluate")
-            throw error
-        }
-        finally {
-            // charge matching work, excluding watchdog setup and directory I/O shared by otherwise cheap searches
-            if (budget && script === testSearchMatcher)
-                budget.remaining -= searchMatcherContext.elapsed ?? performance.now() - start
-            searchMatcherContext.pattern = ''
-            searchMatcherContext.matcher = undefined
-            searchMatcherContext.value = ''
-            searchMatcherContext.elapsed = undefined
-        }
     }
 }
 
 export function makeSearchMatcher(mask: string) {
     if (!mask) return () => false
+    // picomatch reads double quotes as delimiters of literal text, but it makes no token for that text, so we can't translate the result.
+    // People type quotes out of habit from web searches: instead of an error, we treat them as any other character of the name.
+    mask = mask.replace(/\\.|"/gs, x => x === '"' ? '\\"' : x) // skip those already escaped
     const wrapped = mask.replace(/^(!)?/, '$1(') + ')'
-    const opts: picomatch.PicomatchOptions = { nocase: true, noextglob: true }
-    const state = picomatch.parse(wrapped, opts)
-    const original = picomatch.compileRe(state, opts)
-    if (hasNestedMatcherQuantifiers(original.source)) return () => false
-    const outputs = state.tokens.map(token => (token.output ?? token.value)
-        + ('suffix' in token ? token.suffix : ''))
-    // parser repairs can change output independently of tokens; retain those expressions unchanged
-    if (outputs.join('') === state.output) {
-        let output = '', pending = '', minimum = 0, hasStar = false
-        for (let i = 0; i <= outputs.length; i++) {
-            const token = state.tokens[i], part = outputs[i]
-            if (token?.type === 'star' && part === '[^/]*?') {
-                hasStar = true
-                pending += part
-            }
-            else if (token?.type === 'qmark' && part === '[^/]') {
-                minimum++
-                pending += part
-            }
-            else {
-                // adjacent wildcards need only a minimum length, unless a raw quantifier binds to the last atom
-                if (hasStar || minimum) output += token?.type === 'plus' && part === '+' ? pending
-                    : `[^/]{${minimum}${hasStar ? ',' : ''}}${hasStar ? '?' : ''}`
-                pending = ''
-                minimum = 0
-                hasStar = false
-                output += part ?? ''
-            }
-        }
-        state.output = output
+    const options: picomatch.PicomatchOptions = { noextglob: true, windows: false }
+    const state = picomatch.parse(wrapped, options)
+    const output = searchPatternSource()
+    try {
+        const matcher = RE2JS.compile(`\\A(?:${output})\\z`, RE2JS.CASE_INSENSITIVE)
+        return (value: string) => Boolean(value) && (value === wrapped || (state.negated
+            // picomatch's negation only matches single-line names and comments
+            ? !/[\r\n\u2028\u2029]/.test(value) && !matcher.test(value)
+            : matcher.test(value)))
     }
-    const regex = picomatch.compileRe(state, opts)
-    return (value: string) => picomatch.test(value, regex, opts, { glob: wrapped }).isMatch
+    catch (error) {
+        if (error instanceof RE2JSSyntaxException || error instanceof RE2JSCompileException)
+            throw new ApiError(HTTP_BAD_REQUEST, "Invalid or unsupported search pattern")
+        throw error
+    }
+
+    function searchPatternSource() {
+        const parts: string[] = state.tokens.map(token => (token.output ?? token.value)
+            + ('suffix' in token ? token.suffix : ''))
+        // only translate guards inserted by Picomatch, leaving user-authored assertions for RE2 to reject
+        if (parts.join('') !== state.output) {
+            // bracket repairs can change the source between tokens; wildcard atoms keep their order
+            const atoms = /\\[\s\S]|\[\^\/\]|\[\^\.\\\/\]/g
+            const fromWildcard = parts.flatMap((part, i) => (part.match(atoms) || []).filter(atom => atom.startsWith('['))
+                .map(() => ['star', 'qmark'].includes(state.tokens[i]!.type)))
+            let index = 0
+            return state.output.replace(atoms, atom => atom.startsWith('[') && fromWildcard[index++] ? ANY_CHARACTER : atom)
+        }
+        const dotGuard = String.raw`\.(?!\.{0,1}(?:\/|$))`
+        const globstar = String.raw`(?:(?:(?!(?:^|\/)\.).)*?)`
+        const lineBreaks = String.raw`\r\n\x{2028}\x{2029}`
+        const first = parts.findIndex(part => !/^\(*$/.test(part))
+        const groupEnds: boolean[] = []
+        let atEnd = true, atEndAfterNext = false
+        // walk backwards so a dot-star can distinguish a suffix from the rest of its branch
+        for (let i = parts.length - 1; i >= 0; i--) {
+            const endOfPart = atEnd
+            const { type } = state.tokens[i]!, part = parts[i]!
+            if (type === 'paren' || type === 'brace') {
+                if (part === ')') groupEnds.push(atEnd)
+                if (part === '(' || part === '(?:') {
+                    groupEnds.pop()
+                    atEnd = false
+                }
+            }
+            else if (part.startsWith('|')) atEnd = groupEnds.at(-1) ?? false
+            else if (part) {
+                if (type === 'slash')
+                    parts[i] = part.replace(String.raw`(?!\.)`, '').replace('(?=.)', '')
+                // callers supply basenames or comment text, so wildcards can treat slashes as ordinary characters
+                if (type === 'qmark' || type === 'star')
+                    parts[i] = part.replace('[^/]', ANY_CHARACTER).replace(String.raw`[^.\/]`, ANY_CHARACTER)
+                if (type === 'globstar')
+                    parts[i] = part.replace(globstar, i === first
+                        ? `(?:[^.${lineBreaks}][^${lineBreaks}]*)?` : `[^${lineBreaks}]*`)
+                const next = parts[i + 1]
+                if (type === 'dot' && (part === dotGuard || part === dotGuard + '(?=.)')) {
+                    parts[i] = String.raw`\.`
+                    if (next === ANY_CHARACTER + '*?' && atEndAfterNext) {
+                        // a terminal dot-star needs a real extension even though the star can match nothing
+                        const lineLimit = part.endsWith('(?=.)') ? lineBreaks : ''
+                        parts[i + 1] = String.raw`(?:[^.${lineLimit}]${ANY_CHARACTER}*|\.${ANY_CHARACTER}+)`
+                    }
+                    else if (next === ANY_CHARACTER + '*?' && part.endsWith('(?=.)'))
+                        parts[i + 1] = `(?:[^${lineBreaks}]${ANY_CHARACTER}*?)?`
+                }
+                atEnd = false
+            }
+            atEndAfterNext = endOfPart
+        }
+        return parts.join('')
+    }
 }

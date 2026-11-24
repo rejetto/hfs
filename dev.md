@@ -66,6 +66,12 @@ non-negative integer bytes. Bounds are inclusive and combine with name/comment f
 A metadata filter alone searches subfolders too. Entries without the requested metadata
 are excluded; size filters apply to files, not folder totals.
 Name and comment filters use `search` and `searchComment`; `searchWild=no` disables wildcards.
+File name filters match the base name. Comment filters search the full text, where `*` and `?` can also match `/`.
+For example, `foto?.jpg` finds both `album/foto1.jpg` and `album-foto1.jpg` in comments.
+Wildcard searches use Picomatch syntax. `?` matches one Unicode code point, `|` separates
+alternatives, and an initial `!` in a pattern with `*` negates the entire pattern. Wildcard patterns are limited to 4,096 characters.
+The search matcher uses RE2 syntax for regular-expression constructs and returns an error for unsupported ones,
+such as lookaround and backreferences.
 
 # Event subscriptions
 
