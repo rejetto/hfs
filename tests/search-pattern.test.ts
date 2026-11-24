@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import unzipper from 'unzipper'
-import { pattern2filter } from '../src/searchPattern'
+import { makeSearchMatcher, pattern2filter } from '../src/searchPattern'
 
 test('a lone search wildcard keeps its matching rules with no regex timeout budget', () => {
     const filter = pattern2filter('*', { remaining: 0 })
@@ -36,6 +36,35 @@ test('comment wildcards match slashes as ordinary characters', () => {
     assert.ok(match('foto]?x*', 'foto]/x'))
     assert.equal(match('foto][^/]?x*', 'foto]//x'), false)
     assert.ok(match('cartella/?oto*', 'cartella/.oto'))
+})
+
+test('only bounded ASCII basename matches take the native search path', t => {
+    const re2 = t.mock.method(require('re2js').RE2JS.prototype, 'test')
+    const examples = [
+        ['*report*|*notes*', 'Meeting-NOTES.txt', true, false],
+        ['*file?.txt*', 'old-file1.txt.bak', true, false],
+        ['photo*2026.jpg', 'PHOTO-2026.jpg', true, false],
+        ['aba*aba', 'ababa', false, false],
+        ['cat|dog*', 'tomcat', false, false],
+        ['a*|', 'other', false, false],
+        ['*.txt|note?', 'notes', true, false],
+        ['*.txt|note?', 'a.txt\n', false, false],
+        ['*.txt|note?', 'note\n', true, false],
+        ['!*.mp3|*.wav', 'audio.wav', false, false],
+        ['*file?.txt*', 'file🎵.txt', true, true],
+        ['*k*', 'K', true, true],
+        ['*notes*', 'notes/archive', true, true],
+        ['report*2026*.txt', 'report-may-2026-v2.txt', true, true],
+        ['*file[0-9].txt', 'FILE2.txt', true, true],
+        ['*notes*|*file[0-9].txt', 'notes', true, true],
+        ['a'.repeat(256) + '*', 'a'.repeat(256), true, true],
+        ['file.*', 'file.', false, true],
+    ] as const
+    for (const [mask, name, expected, usesRe2] of examples) {
+        re2.mock.resetCalls()
+        assert.equal(makeSearchMatcher(mask)(name), expected, mask)
+        assert.equal(re2.mock.callCount(), Number(usesRe2), mask)
+    }
 })
 
 test('search patterns match the supplied text, Unicode wildcards and extensions', () => {

@@ -53,10 +53,13 @@ export function makeSearchMatcher(mask: string) {
     const output = searchPatternSource()
     try {
         const matcher = RE2JS.compile(`\\A(?:${output})\\z`, RE2JS.CASE_INSENSITIVE)
+        const ascii = simpleBasenameRegex(output.replaceAll(ANY_CHARACTER, '[^/]'))
+        // RE2 handles Unicode folding, code points, and stars that stop at path separators
+        const test = (value: string) => ascii && !/[^\x00-\x7f]|\//.test(value) ? ascii.test(value) : matcher.test(value)
         return (value: string) => Boolean(value) && (value === wrapped || (state.negated
             // picomatch's negation only matches single-line names and comments
-            ? !/[\r\n\u2028\u2029]/.test(value) && !matcher.test(value)
-            : matcher.test(value)))
+            ? !/[\r\n\u2028\u2029]/.test(value) && !test(value)
+            : test(value)))
     }
     catch (error) {
         if (error instanceof RE2JSSyntaxException || error instanceof RE2JSCompileException)
@@ -120,4 +123,21 @@ export function makeSearchMatcher(mask: string) {
         }
         return parts.join('')
     }
+}
+
+function simpleBasenameRegex(output: string) {
+    if (output.length > 256 || !output.startsWith('(') || !output.endsWith(')')) return
+    const star = '[^/]*?'
+    const alternatives: string[] = []
+    for (const branch of output.slice(1, -1).split('|')) {
+        const parts = branch.split(star)
+        // each atom consumes exactly one ASCII character, so an unanchored search has bounded work per start
+        if (!parts.every(part => /^(?:[a-zA-Z0-9_ -]|\\\.|\[\^\/\])*$/.test(part))) return
+        const anchorStart = parts[0] !== '' || parts.length === 1
+        const anchorEnd = parts.at(-1) !== '' || parts.length === 1
+        // edge stars need no matching on a basename, and a single star between anchored terms has only one starting point
+        if (parts.length > 2 && (parts.length !== 3 || anchorStart || anchorEnd)) return
+        alternatives.push((anchorStart ? '^' : '') + parts.filter(Boolean).join(star) + (anchorEnd ? '$' : ''))
+    }
+    return new RegExp(alternatives.join('|'), 'i')
 }
