@@ -51,20 +51,30 @@ export function makeSearchMatcher(mask: string) {
     const options: picomatch.PicomatchOptions = { noextglob: true, windows: false }
     const state = picomatch.parse(wrapped, options)
     const output = searchPatternSource()
-    try {
-        const matcher = RE2JS.compile(`\\A(?:${output})\\z`, RE2JS.CASE_INSENSITIVE)
-        const ascii = simpleBasenameRegex(output.replaceAll(ANY_CHARACTER, '[^/]'))
-        // RE2 handles Unicode folding, code points, and stars that stop at path separators
-        const test = (value: string) => ascii && !/[^\x00-\x7f]|\//.test(value) ? ascii.test(value) : matcher.test(value)
-        return (value: string) => Boolean(value) && (value === wrapped || (state.negated
-            // picomatch's negation only matches single-line names and comments
-            ? !/[\r\n\u2028\u2029]/.test(value) && !test(value)
-            : test(value)))
+    // the native matcher only receives ASCII without slashes, where these two atoms are equivalent
+    const ascii = simpleBasenameRegex(output.replaceAll(ANY_CHARACTER, '[^/]'))
+    // validate general patterns up front; the restricted native forms are valid in both engines
+    let re2 = ascii ? undefined : compile()
+    return (value: string) => Boolean(value) && (value === wrapped || (state.negated
+        // picomatch's negation only matches single-line names and comments
+        ? !/[\r\n\u2028\u2029]/.test(value) && !test(value)
+        : test(value)))
+
+    function test(value: string) {
+        if (ascii && !/[^\x00-\x7f]|\//.test(value)) return ascii.test(value)
+        re2 ??= compile()
+        return re2.test(value)
     }
-    catch (error) {
-        if (error instanceof RE2JSSyntaxException || error instanceof RE2JSCompileException)
-            throw new ApiError(HTTP_BAD_REQUEST, "Invalid or unsupported search pattern")
-        throw error
+
+    function compile() {
+        try {
+            return RE2JS.compile(`\\A(?:${output})\\z`, RE2JS.CASE_INSENSITIVE)
+        }
+        catch (error) {
+            if (error instanceof RE2JSSyntaxException || error instanceof RE2JSCompileException)
+                throw new ApiError(HTTP_BAD_REQUEST, "Invalid or unsupported search pattern")
+            throw error
+        }
     }
 
     function searchPatternSource() {

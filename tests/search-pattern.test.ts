@@ -23,6 +23,16 @@ test('guarded searches charge matching time against their shared budget', () => 
     assert.ok(budget.remaining <= 0)
 })
 
+test('the RE2 fallback for a native pattern is compiled once on first use', t => {
+    const compile = t.mock.method(require('re2js').RE2JS, 'compile')
+    const match = pattern2filter('file?.txt')
+    assert.ok(match('old-file1.txt'))
+    assert.equal(compile.mock.callCount(), 0)
+    assert.ok(match('file🎵.txt'))
+    assert.ok(match('fileé.txt'))
+    assert.equal(compile.mock.callCount(), 1)
+})
+
 test('comment wildcards match slashes as ordinary characters', () => {
     const match = (glob: string, text: string) => pattern2filter(glob)(text)
     for (const text of ['album/foto1.jpg', 'album-foto1.jpg', 'album/foto🎵.jpg'])
