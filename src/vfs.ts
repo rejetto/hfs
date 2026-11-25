@@ -522,7 +522,7 @@ interface WalkNodeOptions {
     onlyFiles?: boolean,
     parallelizeRecursion?: boolean,
     useCache?: boolean,
-    filterName?: (name: string) => boolean,
+    filterName?: (name: string) => Promisable<boolean>,
 }
 // it's the responsibility of the caller to verify you have list permission on parent, as callers have different needs.
 export async function* walkNode(parent: VfsNodeWithPath, {
@@ -625,7 +625,7 @@ export async function* walkNode(parent: VfsNodeWithPath, {
                     if (taken.has(normalizeFilename(name))
                     || takenSources.has(normalizeFilename(prefixPath + path))) // taken by vfs node above
                         return false // false just in case it's a folder
-                    const matches = !filterName || filterName(name)
+                    const matches = !filterName || await filterName(name)
                     if (!matches && !isFolder) return
                     const item = setVfsPath({
                         name: virtualName,
@@ -666,7 +666,7 @@ export async function* walkNode(parent: VfsNodeWithPath, {
                 const name = prefixPath + nodeName
                 const item = setVfsPath({ ...child, original: child, name, parent }, name, parent)
                 const isFolder = nodeIsFolder(child)
-                const matches = !filterName || filterName(name)
+                const matches = !filterName || await filterName(name)
                 if (!matches && !isFolder) continue
                 if (await cantSee(item, parent, nodeName)) continue
                 if (item.source && !item.children?.length && !item.see_without_probing) {

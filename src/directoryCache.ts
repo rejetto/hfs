@@ -9,7 +9,7 @@ import { debounceAsync } from './debounceAsync'
 import { onProcessExit, quitting } from './first'
 import events from './events'
 import { statWithTimeout } from './util-files'
-import { DirentFromStats, walkDir } from './walkDir'
+import { walkDir } from './walkDir'
 import { detectNetworkPaths } from './networkPaths'
 import type { VfsNodeStored } from './vfs'
 
@@ -149,12 +149,7 @@ export function getCachedDirectory(path: string) {
     if (!current) return
     path = cachePath(current, path)
     if (current.unavailable.has(path) || !hasWatcherCoverage(current, path)) return
-    // walkers enrich Dirent objects per request; the filesystem Stats object is the cached metadata
-    return current.directories.get(path)?.map(entry => {
-        return Object.assign(new DirentFromStats(entry.name, entry.stats), {
-            stats: entry.stats, hidden: entry.hidden, isLink: entry.isLink,
-        })
-    })
+    return current.directories.get(path)
 }
 
 export function getDirectoryCacheState(path: string) {

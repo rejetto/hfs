@@ -2,16 +2,23 @@ import picomatch from 'picomatch/lib/picomatch'
 import _ from 'lodash'
 import { ApiError } from './ApiError'
 import { HTTP_BAD_REQUEST } from './cross-const'
+import { wait, type Promisable } from './cross'
 
 // re2js publishes one set of ESM declarations for both entry points
 const { RE2JS, RE2JSCompileException, RE2JSSyntaxException }:
     typeof import('re2js', { with: { 'resolution-mode': 'import' } }) = require('re2js')
 
 const MAX_PATTERN_LENGTH = 4096
-
+const MATCHES_PER_WINDOW = 10
+const WINDOW_TIME_MS = 30
+const SINGLE_MATCH_LIMIT_MS = 1000
 const ANY_CHARACTER = String.raw`[\s\S]`
 
-export function pattern2filter(pattern: string, budget?: { remaining: number }) {
+type SearchBudget = { elapsed: number, matches: number, pause?: Promise<void>, error?: ApiError }
+
+export function pattern2filter(pattern: string, budget?: undefined): (value: string) => boolean
+export function pattern2filter(pattern: string, budget?: SearchBudget): (value: string) => Promisable<boolean>
+export function pattern2filter(pattern: string, budget?: SearchBudget) {
     if (!pattern) return () => true
     if (pattern.length > MAX_PATTERN_LENGTH)
         throw new ApiError(HTTP_BAD_REQUEST, `Search patterns are limited to ${MAX_PATTERN_LENGTH} characters`)
@@ -31,14 +38,31 @@ export function pattern2filter(pattern: string, budget?: { remaining: number }) 
     }
     const matcher = makeSearchMatcher(pattern.includes('*') ? pattern // explicit stars stay where they are
         : pattern.split('|').map(term => `*${term}*`).join('|'))
-    if (!budget || simple) return matcher
-    return (value: string) => {
+    if (!budget) return matcher
+    return function test(value: string): Promisable<boolean> {
+        if (budget.error) throw budget.error
+        // parallel directory walkers of the same request must wait for the same timer
+        if (budget.pause) return budget.pause.then(() => test(value))
         const start = performance.now()
-        const result = budget.remaining > 0 && matcher(value)
-        budget.remaining -= performance.now() - start
-        if (budget.remaining <= 0)
-            throw new ApiError(HTTP_BAD_REQUEST, "Search patterns exceeded the total matching time limit")
-        return result
+        const result = matcher(value)
+        // exclude directory traversal and I/O between matches from the window
+        const duration = performance.now() - start
+        if (duration >= SINGLE_MATCH_LIMIT_MS) {
+            budget.error = new ApiError(HTTP_BAD_REQUEST, `Search stopped because a single comparison took ${SINGLE_MATCH_LIMIT_MS} ms or longer`)
+            throw budget.error
+        }
+        budget.elapsed += duration
+        const pauseMs = budget.elapsed > WINDOW_TIME_MS ? budget.elapsed : 0
+        if (++budget.matches === MATCHES_PER_WINDOW) {
+            budget.elapsed = 0
+            budget.matches = 0
+        }
+        if (!pauseMs) return result
+        budget.pause = wait(pauseMs).then(() => {
+            budget.elapsed = 0
+            delete budget.pause
+        })
+        return budget.pause.then(() => result)
     }
 }
 

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { StringDecoder } from 'node:string_decoder'
 import { IS_WINDOWS } from './const'
 import { join } from 'path'
-import { pendingPromise, Promisable } from './cross'
+import { pendingPromise, Promisable, wait } from './cross'
 import { Stats, Dirent, Dir } from 'node:fs'
 import events from './events'
 import _ from 'lodash'
@@ -22,6 +22,7 @@ interface DirStreamEntry extends Dirent {
 }
 
 const MAX_SERIAL_DIRECTORY_HANDLES = 16
+const CACHED_WALK_SLICE_MS = 30
 
 class DirectorySnapshotError extends Error {
     constructor(cause: unknown) {
@@ -44,6 +45,8 @@ export async function walkDir(path: string, { depth = 0, hidden = true, parallel
     useCache?: boolean,
     diskOnly?: boolean,
 }, cb: (e: DirStreamEntry) => Promisable<void | null | false>) {
+    let nextYield = useCache ? performance.now() + CACHED_WALK_SLICE_MS : 0
+    let pendingYield: Promise<void> | undefined
     const rootCached = useCache && getCachedDirectory(path)
     if (!rootCached) {
         const root = await statWithTimeout(path).catch(ignorePathError)
@@ -90,9 +93,19 @@ export async function walkDir(path: string, { depth = 0, hidden = true, parallel
         try {
             if (cached)
                 for (const entry of cached) {
+                    // cached walks can run entirely in microtasks, so parallel branches share one turn of the event loop
+                    if (performance.now() >= nextYield) {
+                        pendingYield ??= wait(0).then(() => {
+                            nextYield = performance.now() + CACHED_WALK_SLICE_MS
+                            pendingYield = undefined
+                        })
+                        await pendingYield
+                    }
                     if (isStopped()) break
                     if (!hidden && entry.hidden) continue
-                    await work(entry, entry.isLink)
+                    // each walker enriches its own dirent while sharing the cached stats
+                    const dirent = Object.assign(new DirentFromStats(entry.name, entry.stats), entry)
+                    await work(dirent, entry.isLink)
                 }
             else {
                 // fswin.find cannot pause its callbacks, so pull entries and retain native Windows attributes separately

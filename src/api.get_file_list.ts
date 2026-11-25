@@ -53,7 +53,7 @@ export function paramsToFilter({ fileMask, ...query }: any) {
     }) : undefined
     const search = String(params.search || '').toLocaleLowerCase()
     const searchComment = String(params.searchComment || '').toLocaleLowerCase()
-    const budget = { remaining: 100 }
+    const budget = { elapsed: 0, matches: 0 }
     return {
         depth: search || searchComment || filterStats ? Infinity : 0,
         filterStats,
@@ -149,8 +149,8 @@ export const get_file_list: ApiHandler = async ({ uri='/', offset, limit, c, onl
                     const sub = next.value
                     let name = getNodeName(sub)
                     name = basename(name) || name // on Windows, basename('C:') === ''
-                    if (fileMask && !nodeIsFolder(sub) && !fileMask(name)
-                    || filterComment && !filterComment(await getCommentFor(sub.source) || ''))
+                    if (fileMask && !nodeIsFolder(sub) && !await fileMask(name)
+                    || filterComment && !await filterComment(await getCommentFor(sub.source) || ''))
                         continue
                     if (!sub.see_without_probing && !sub.stats)
                         void nodeStats(sub)

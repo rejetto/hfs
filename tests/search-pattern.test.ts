@@ -10,17 +10,62 @@ import unzipper from 'unzipper'
 import { makeSearchMatcher, pattern2filter } from '../src/searchPattern'
 
 test('a lone search wildcard keeps its matching rules with no regex timeout budget', () => {
-    const filter = pattern2filter('*', { remaining: 0 })
+    const filter = pattern2filter('*', { elapsed: 30, matches: 9 })
     assert.equal(filter(''), false)
     for (const name of ['file.txt', '.hidden', 'é'])
         assert.equal(filter(name), true, name)
 })
 
-test('guarded searches charge matching time against their shared budget', () => {
-    const budget = { remaining: Number.MIN_VALUE }
-    const filter = pattern2filter('file?', budget)
-    assert.throws(() => filter('file1'), /total matching time limit/)
-    assert.ok(budget.remaining <= 0)
+test('search pauses immediately when a 10-match window exceeds 30 ms and resumes all its filters', async t => {
+    const budget = { elapsed: 0, matches: 0 }
+    const name = pattern2filter('file?', budget)
+    const comment = pattern2filter('note?', budget)
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    let now = 0, duration = 1, starting = true
+    t.mock.method(performance, 'now', () => {
+        now += starting ? 1000 : duration // traversal time between matches is outside the window
+        starting = !starting
+        return now
+    })
+    for (let i = 0; i < 500; i++) {
+        duration = i % 10 === 0 ? 21 : 1
+        assert.equal(i % 2 ? name('file1') : comment('note1'), true)
+    }
+    assert.deepEqual(budget, { elapsed: 0, matches: 0 })
+    duration = 20
+    assert.equal(name('file1'), true)
+    duration = 990
+    const miss = comment('other')
+    assert.ok(miss instanceof Promise)
+    duration = 1
+    const hit = name('file2')
+    assert.ok(hit instanceof Promise)
+    assert.equal(pattern2filter('file?', { elapsed: 0, matches: 0 })('file3'), true)
+    t.mock.timers.tick(1009) // 20 + 990 ms of matching, all in the same window
+    await Promise.resolve()
+    assert.equal(budget.elapsed, 1010) // still pausing, or a shorter pause would have reset it already
+    assert.equal(budget.matches, 2) // the queued comparison has not run
+    t.mock.timers.tick(1)
+    assert.deepEqual(await Promise.all([miss, hit]), [false, true])
+    assert.deepEqual(budget, { elapsed: 1, matches: 3 })
+
+    budget.matches = 9
+    budget.elapsed = 30
+    const last = name('file4')
+    assert.ok(last instanceof Promise)
+    t.mock.timers.tick(31)
+    assert.equal(await last, true)
+    assert.deepEqual(budget, { elapsed: 0, matches: 0 })
+
+    duration = 999
+    const slow = comment('note2')
+    assert.ok(slow instanceof Promise)
+    t.mock.timers.tick(999)
+    assert.equal(await slow, true)
+    duration = 1000
+    assert.throws(() => name('file4'), /single comparison took 1000 ms/)
+    duration = 1
+    assert.throws(() => comment('note1'), /single comparison took 1000 ms/)
 })
 
 test('the RE2 fallback for a native pattern is compiled once on first use', t => {
@@ -127,13 +172,26 @@ test('JSON, SSE and ZIP use the same wildcard search', { timeout: 30000 }, async
     await mkdir(normal)
     const names = ['REPORT.pdf', 'BAR.txt', 'FILE2.txt', 'audio.wav', 'audio.MP3', 'audio2mp3', 'ababZtail', 'aaabtail', 'literal+name']
     await Promise.all(names.map(name => writeFile(join(normal, name), name)))
-    await writeFile(join(normal, 'descript.ion'), 'FILE2.txt Review2\nBAR.txt Foto/estate\n')
+    await writeFile(join(normal, 'descript.ion'), 'FILE2.txt Review2/test\nBAR.txt Foto/estate/Foto1.jpg\n')
     await writeFile(join(cwd, 'config.yaml'), JSON.stringify({
         port: 0, https_port: -1, listen_interface: '127.0.0.1', open_browser_at_start: false,
         enable_plugins: [], log: '', error_log: '', upnp: false, auto_check_update: false,
         vfs: { children: [{ name: 'normal', source: normal }] },
     }))
-    const child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts', '--cwd', cwd, '--no-central'], {
+    // simulate slow comparisons for disk names, virtual names and comments without burning CPU
+    const preload = join(cwd, 'search-clock.cjs')
+    await writeFile(preload, `
+        const proto = require(${JSON.stringify(require.resolve('re2js'))}).RE2JS.prototype
+        const test = proto.test, now = performance.now.bind(performance)
+        let extra = 0
+        Object.defineProperty(performance, 'now', { value: () => now() + extra })
+        proto.test = function (value) {
+            if (['BAR.txt', 'normal', 'Review2/test'].includes(value)) extra += 31
+            if (value === 'slow-comparison.txt') extra += 1000
+            return test.call(this, value)
+        }
+    `)
+    const child = spawn(process.execPath, ['--require', preload, '--import', 'tsx', 'src/index.ts', '--cwd', cwd, '--no-central'], {
         cwd: resolve(__dirname, '..'), stdio: ['ignore', 'pipe', 'pipe'],
     })
     const stopped = once(child, 'exit')
@@ -177,28 +235,42 @@ test('JSON, SSE and ZIP use the same wildcard search', { timeout: 30000 }, async
         const body = await response.json()
         assert.deepEqual(body.list.map((entry: { n: string }) => entry.n).sort(), [...expected].sort(), search)
     }
-    const combined = await list({ uri: '/normal/', search: 'file?', fileMask: '*.txt' })
+    const combined = await list({ uri: '/normal/', search: '*.txt', fileMask: 'file[0-9]*' })
     assert.deepEqual((await combined.json()).list.map((entry: { n: string }) => entry.n), ['FILE2.txt'])
     const comment = await list({ uri: '/normal/', searchComment: 'review?' })
     assert.deepEqual((await comment.json()).list.map((entry: { n: string }) => entry.n), ['FILE2.txt'])
-    for (const searchComment of ['foto', 'estate', 'f?to/estate']) {
+    for (const searchComment of ['foto', 'estate', 'f?to/estate', 'foto?.jpg']) {
         const response = await list({ uri: '/normal/', searchComment })
         assert.deepEqual((await response.json()).list.map((entry: { n: string }) => entry.n), ['BAR.txt'], searchComment)
     }
-    const sse = await list({ uri: '/normal/', search: 'file?.txt' }, { accept: 'text/event-stream' })
+    const sse = await list({ uri: '/', search: 'file[0-9]*' }, { accept: 'text/event-stream' })
     assert.equal(sse.status, 200)
-    assert.match(await sse.text(), /FILE2\.txt/)
+    const events = await sse.text()
+    assert.match(events, /normal\/FILE2\.txt/)
+    assert.doesNotMatch(events, /BAR\.txt|"normal\/"/)
     for (const field of ['search', 'fileMask', 'searchComment']) {
         const response = await list({ uri: '/normal/', [field]: '(?=file)file*' })
         assert.equal(response.status, 400, await response.clone().text())
         assert.match(await response.text(), /Invalid or unsupported search pattern/)
     }
-    const zip = await send('/?' + new URLSearchParams({ get: 'zip', search: 'file?.txt' }))
+    const zip = await send('/?' + new URLSearchParams({ get: 'zip', search: 'file[0-9]*' }))
     assert.equal(zip.status, 200, await zip.clone().text())
     const files = (await unzipper.Open.buffer(Buffer.from(await zip.arrayBuffer()))).files
     assert.deepEqual(files.map(file => file.path), ['normal/FILE2.txt'])
+    const zipComments = await send('/?' + new URLSearchParams({ get: 'zip', searchComment: 'foto?.jpg' }))
+    const archive = await unzipper.Open.buffer(Buffer.from(await zipComments.arrayBuffer()))
+    assert.deepEqual(archive.files.map(file => file.path), ['normal/BAR.txt'])
     const rejected = await send('/normal/?' + new URLSearchParams({ get: 'zip', search: '(?=file)file*' }))
     assert.equal(rejected.status, 400, await rejected.text())
+    await writeFile(join(normal, 'slow-comparison.txt'), '')
+    const query = { uri: '/normal/', search: 'file[0-9]*', cache: 'no' }
+    const failure = await list(query)
+    assert.equal(failure.status, 400)
+    assert.match(await failure.text(), /single comparison took 1000 ms/)
+    const streamFailure = await list(query, { accept: 'text/event-stream' })
+    assert.match(await streamFailure.text(), /single comparison took 1000 ms/)
+    const zipFailure = await send('/normal/?' + new URLSearchParams({ get: 'zip', search: query.search }))
+    assert.equal(zipFailure.status, 400)
     assert.equal((await list({ uri: '/normal/' })).status, 200)
     assert.doesNotMatch(output, /unhandledRejection|UnhandledPromiseRejection/)
 

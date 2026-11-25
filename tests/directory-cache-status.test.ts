@@ -35,6 +35,23 @@ metadata[method] = async function(path, ...args) {
         port: 0, https_port: -1, listen_interface: '127.0.0.1', open_browser_at_start: false,
         log: '', error_log: '', upnp: false, directory_cache: -1,
         vfs: { source },
+        server_code: `exports.init = api => ({ async middleware(ctx) {
+            if (ctx.path !== '/cached-walk') return
+            const { walkDir } = api.require('./walkDir')
+            const source = ${JSON.stringify(source)}
+            const cached = Boolean(api.require('./directoryCache').getCachedDirectory(source))
+            let visited = 0, timerFired = false, yielded = false
+            await walkDir(source, { useCache: true }, () => {
+                if (++visited === 1) {
+                    setTimeout(() => { timerFired = true }, 0)
+                    // simulate synchronous per-entry work while the timer is pending
+                    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50)
+                }
+                else yielded = timerFired
+            })
+            ctx.body = { cached, visited, yielded }
+            ctx.stop()
+        } })`,
     }))
     const child = spawn(process.execPath, ['--require', join(cwd, 'preload.cjs'), resolve(__dirname, '../dist/src/index.js'), '--cwd', cwd, '--no-central'], {
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -60,6 +77,10 @@ metadata[method] = async function(path, ...args) {
     assert.equal(ready.directories, 2)
     assert.equal(ready.entries, 3)
     assert.deepEqual(ready.updating, [])
+    await t.test('a cached walk lets a pending timer run between entries', async () => {
+        const walk = await fetch(base + '/cached-walk')
+        assert.deepEqual(await walk.json(), { cached: true, visited: 2, yielded: true })
+    })
     await rm(join(cwd, 'release'))
     await rm(join(cwd, 'blocked'))
     await api('refresh_directory_cache')
