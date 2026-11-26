@@ -1068,6 +1068,7 @@
         "You may disrupt https service, kicking you out": "Megzavarhatja a https szolgáltatást, és kirúghat",
         "port_forward_check_existing": "Érdemes ellenőrizni, hogy ez már így van-e, mielőtt kipróbálná a következőt.",
         "localhost_admin_access_notice": "Fiók nélkül lép be az adminisztrációs panelbe, mert a localhost-on tartózkodik",
+        "Always require admin login": "Mindig kérjen bejelentkezést az adminisztrációs panelhez",
         "Your certificate is still good": "Még mindig jó a bizonyítványod",
         "configured_address_failed_testing_ip": "Úgy tűnik, hogy a beállított {checkUrl} címed nem működik 😰\ntovábbra is teszteljük az IP-címedet 🤞",
         "isp_may_block_low_ports": "Előfordulhat, hogy internetszolgáltatója blokkolja az 1024 alatti portokat.",

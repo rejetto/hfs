@@ -1068,6 +1068,7 @@
         "You may disrupt https service, kicking you out": "U kunt de https-service verstoren en u eruit schoppen",
         "port_forward_check_existing": "Misschien wilt u controleren of dit al het geval is voordat u het volgende probeert.",
         "localhost_admin_access_notice": "U heeft toegang tot het beheerdersdashboard zonder account omdat u localhost gebruikt",
+        "Always require admin login": "Altijd inloggen op het beheerderspaneel vereisen",
         "Your certificate is still good": "Je certificaat is nog steeds goed",
         "configured_address_failed_testing_ip": "Je geconfigureerde adres {checkUrl} lijkt niet te werken 😰\nToch gaan we je IP-adres testen 🤞",
         "isp_may_block_low_ports": "Uw internetprovider blokkeert mogelijk poorten onder 1024.",

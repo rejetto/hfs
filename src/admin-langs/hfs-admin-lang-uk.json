@@ -1068,6 +1068,7 @@
         "You may disrupt https service, kicking you out": "Ви можете порушити службу https, вигнавши вас",
         "port_forward_check_existing": "Ви можете перевірити, чи це вже так, перш ніж спробувати наступне.",
         "localhost_admin_access_notice": "Ви отримуєте доступ до панелі адміністратора без облікового запису, оскільки ви перебуваєте на локальному хості",
+        "Always require admin login": "Завжди вимагати входу до панелі адміністратора",
         "Your certificate is still good": "Ваш сертифікат все ще хороший",
         "configured_address_failed_testing_ip": "Ваша налаштована адреса {checkUrl}, здається, не працює 😰\nвсе одно ми перевіримо вашу IP-адресу 🤞",
         "isp_may_block_low_ports": "Можливо, ваш Інтернет-провайдер блокує порти під номером 1024.",

@@ -1068,6 +1068,7 @@
         "You may disrupt https service, kicking you out": "你可能会中断 HTTPS 服务，把自己踢出去",
         "port_forward_check_existing": "在尝试以下操作之前，你可能想先检查是否已经如此。",
         "localhost_admin_access_notice": "你正在未登录的情况下访问后台，因为你位于 localhost",
+        "Always require admin login": "始终要求登录管理面板",
         "Your certificate is still good": "你的证书仍然有效",
         "configured_address_failed_testing_ip": "你配置的地址 {checkUrl} 似乎无法工作 😰\n不过，我们仍将测试你的 IP 地址 🤞",
         "isp_may_block_low_ports": "你的互联网服务提供商可能屏蔽了 1024 以下的端口。",

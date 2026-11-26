@@ -1068,6 +1068,7 @@
         "You may disrupt https service, kicking you out": "https 서비스를 방해하여 쫓아낼 수 있습니다.",
         "port_forward_check_existing": "다음을 시도하기 전에 이미 해당되는지 확인하는 것이 좋습니다.",
         "localhost_admin_access_notice": "localhost를 사용하고 있기 때문에 계정 없이 관리자 패널에 액세스하고 있습니다.",
+        "Always require admin login": "항상 관리자 로그인 요구",
         "Your certificate is still good": "당신의 인증서는 여전히 좋습니다",
         "configured_address_failed_testing_ip": "구성된 주소 {checkUrl}이(가) 작동하지 않는 것 같습니다 😰\n그래도 IP 주소를 테스트하겠습니다 🤞",
         "isp_may_block_low_ports": "인터넷 제공업체가 1024 미만의 포트를 차단하고 있을 수 있습니다.",

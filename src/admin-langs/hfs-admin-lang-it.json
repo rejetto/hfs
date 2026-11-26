@@ -1072,6 +1072,7 @@
         "You may disrupt https service, kicking you out": "Potresti interrompere il servizio https, cacciandoti fuori",
         "port_forward_check_existing": "Potresti voler verificare se è già così prima di provare quanto segue.",
         "localhost_admin_access_notice": "Stai accedendo al pannello di amministrazione senza un account perché sei su localhost",
+        "Always require admin login": "Richiedi sempre il login da amministratore",
         "Your certificate is still good": "Il tuo certificato è ancora valido",
         "configured_address_failed_testing_ip": "Il tuo indirizzo configurato {checkUrl} non sembra funzionare 😰\ntesteremo comunque il tuo indirizzo IP 🤞",
         "isp_may_block_low_ports": "Il tuo provider Internet potrebbe bloccare le porte sotto 1024.",

@@ -1068,6 +1068,7 @@
         "You may disrupt https service, kicking you out": "คุณอาจรบกวนบริการ https ไล่คุณออก",
         "port_forward_check_existing": "คุณอาจต้องการตรวจสอบว่าเป็นกรณีนี้หรือไม่ก่อนที่จะลองทำสิ่งต่อไปนี้",
         "localhost_admin_access_notice": "คุณกำลังเข้าถึงแผงผู้ดูแลระบบโดยไม่มีบัญชีเนื่องจากคุณอยู่บน localhost",
+        "Always require admin login": "กำหนดให้ต้องเข้าสู่ระบบเพื่อเข้าถึงแผงผู้ดูแลระบบเสมอ",
         "Your certificate is still good": "ใบรับรองของคุณยังดีอยู่",
         "configured_address_failed_testing_ip": "ดูเหมือนว่าที่อยู่ {checkUrl} ที่คุณกำหนดค่าไว้จะไม่ทำงาน 😰\nแต่เรากำลังทดสอบที่อยู่ IP ของคุณ 🤞",
         "isp_may_block_low_ports": "ผู้ให้บริการอินเทอร์เน็ตของคุณอาจบล็อกพอร์ตที่ต่ำกว่า 1024",

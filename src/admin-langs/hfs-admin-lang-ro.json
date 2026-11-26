@@ -1068,6 +1068,7 @@
         "You may disrupt https service, kicking you out": "Puteți întrerupe serviciul https, dându-vă afară",
         "port_forward_check_existing": "Poate doriți să verificați dacă acesta este deja cazul înainte de a încerca următoarele.",
         "localhost_admin_access_notice": "Accesați panoul de administrare fără un cont deoarece vă aflați pe localhost",
+        "Always require admin login": "Solicitați întotdeauna autentificarea în panoul de administrare",
         "Your certificate is still good": "Certificatul tău este încă bun",
         "configured_address_failed_testing_ip": "Adresa ta configurată {checkUrl} pare să nu funcționeze 😰\ntotuși, vom testa adresa ta IP 🤞",
         "isp_may_block_low_ports": "Este posibil ca furnizorul dvs. de internet să blocheze porturi sub 1024.",

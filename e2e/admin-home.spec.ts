@@ -8,6 +8,75 @@ test.beforeEach(async ({ page }) => {
     await page.routeWebSocket('**/~/api/**', socket => socket.close({ code: 1000 }))
 })
 
+for (const hasAdmin of [true, false])
+    test(`require admin login ${hasAdmin ? 'with an existing admin' : 'after successful account setup'}`, async ({ page }) => {
+        const writes: string[] = []
+        let rejectPasswordSetup = !hasAdmin
+        await page.route('**/~/api/**', route => {
+            const command = new URL(route.request().url()).pathname.split('/').at(-1)
+            switch (command) {
+                case 'get_status':
+                    return route.fulfill({ json: { http: {}, https: {} } })
+                case 'get_admins':
+                    return route.fulfill({ json: { list: hasAdmin ? ['admin'] : [] } })
+                case 'add_account':
+                    writes.push(command)
+                    if (route.request().postDataJSON().username === 'taken')
+                        return route.fulfill({ status: 409, body: 'Conflict' })
+                    expect(route.request().postDataJSON()).toEqual({ username: 'admin', admin: true })
+                    return route.fulfill({ json: { username: 'admin' } })
+                case 'change_srp':
+                    writes.push(command)
+                    if (rejectPasswordSetup) {
+                        rejectPasswordSetup = false
+                        return route.fulfill({ status: 500, body: 'Password setup failed' })
+                    }
+                    return route.fulfill({ json: {} })
+                case 'del_account':
+                    writes.push(command)
+                    // the rollback must remove the account just created, not the one that was already taken
+                    expect(route.request().postDataJSON()).toEqual({ username: 'admin' })
+                    return route.fulfill({ json: {} })
+                case 'set_config':
+                    writes.push(command)
+                    expect(route.request().postDataJSON()).toEqual({ values: { localhost_admin: false } })
+            }
+            return route.fulfill({ json: {} })
+        })
+        await page.goto(process.env.ADMIN_HOME_URL || `http://localhost:${port}/~/admin/`)
+        const requireLogin = page.getByRole('button', { name: 'Always require admin login' })
+        if (!hasAdmin) {
+            await requireLogin.click()
+            const form = page.getByRole('dialog').filter({ hasText: 'First create at least one admin account' })
+            await form.getByLabel('Username').fill('taken')
+            await form.getByLabel('Password', { exact: true }).fill('test password')
+            await form.getByLabel('Repeat password').fill('test password')
+            await form.getByRole('button', { name: 'Save' }).click()
+            await expect(form.getByText('already used', { exact: true })).toBeVisible()
+            expect(writes).toEqual(['add_account'])
+            await form.getByLabel('Username').fill('admin')
+            await expect(form.getByText('already used', { exact: true })).toHaveCount(0)
+            await form.getByRole('button', { name: 'Save' }).click()
+            const error = page.getByRole('dialog').filter({ hasText: 'Password setup failed' })
+            await expect(error).toBeVisible()
+            expect(writes).toEqual(['add_account', 'add_account', 'change_srp', 'del_account'])
+            await error.getByRole('button', { name: 'Close' }).click()
+            await expect(form.getByLabel('Username')).toHaveValue('admin')
+            await Promise.all([
+                page.waitForEvent('domcontentloaded'),
+                form.getByRole('button', { name: 'Save' }).click(),
+            ])
+            expect(writes).toEqual(['add_account', 'add_account', 'change_srp', 'del_account', 'add_account', 'change_srp', 'set_config'])
+        }
+        else {
+            await Promise.all([
+                page.waitForEvent('domcontentloaded'),
+                requireLogin.click(),
+            ])
+            expect(writes).toEqual(['set_config'])
+        }
+    })
+
 for (const location of ['home', 'options'])
     test(`proxy request details open from ${location}`, async ({ page }) => {
         const proxy = {

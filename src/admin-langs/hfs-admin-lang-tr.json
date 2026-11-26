@@ -1068,6 +1068,7 @@
         "You may disrupt https service, kicking you out": "https hizmetini kesintiye uğratıp sizi dışarı atabilirsiniz",
         "port_forward_check_existing": "Aşağıdakileri denemeden önce durumun zaten böyle olup olmadığını kontrol etmek isteyebilirsiniz.",
         "localhost_admin_access_notice": "Localhost'ta olduğunuz için Yönetici paneline hesap olmadan erişiyorsunuz",
+        "Always require admin login": "Yönetici paneline giriş yapmayı her zaman zorunlu kıl",
         "Your certificate is still good": "Sertifikanız hâlâ iyi",
         "configured_address_failed_testing_ip": "Yapılandırılmış adresiniz {checkUrl} çalışmıyor gibi görünüyor 😰\nyine de IP adresinizi test edeceğiz 🤞",
         "isp_may_block_low_ports": "İnternet Sağlayıcınız 1024'ün altındaki bağlantı noktalarını engelliyor olabilir.",

@@ -5,6 +5,7 @@ import { t } from './i18n'
 import { BoolField, Form, MultiSelectField, NumberField, SelectField } from '@hfs/mui-grid-form'
 import { Alert, Box } from '@mui/material'
 import { apiCall } from './api'
+import { addAccount } from './accountSetup'
 import { alertDialog, useDialogBarColors } from './dialog'
 import { apiNewPassword, formatTimestamp, isModifiedConfig, reactJoin, useIsMobile, wantArray } from './misc'
 import { Btn, Flex, IconBtn, LinkBtn, NetmaskField, propsForModifiedValues } from './mui'
@@ -141,14 +142,7 @@ export default function AccountForm({ account, done, groups, addToBar, reload }:
                 const { password='', password2, adminActualAccess, hasPassword, invalidated, canLogin, members, ...withoutPassword } = values
                 const saveBtn = ref.current?.querySelector<HTMLButtonElement>('button.saveBtn') || undefined
                 if (add) {
-                    const got = await apiCall('add_account', withoutPassword)
-                    if (password)
-                        try { await apiNewPassword(values.username, password) }
-                        catch(e) {
-                            void apiCall('del_account', { username: values.username }) // best effort, don't wait
-                            throw e
-                        }
-                    done(got?.username, saveBtn)
+                    done(await addAccount(withoutPassword, password), saveBtn)
                     return
                 }
                 const got = await apiCall('set_account', {

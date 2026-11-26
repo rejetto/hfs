@@ -24,6 +24,7 @@ import { ConfigForm } from './ConfigForm'
 import { Release } from '../../src/update'
 import { adminApis } from '../../src/adminApis'
 import { RandomPlugin } from './RandomPlugin'
+import { requireAdminLogin } from './accountSetup'
 
 export default function HomePage() {
     const SOLUTION_SEP = " — "
@@ -90,8 +91,9 @@ export default function HomePage() {
                 : entry('success', t`Server is working`),
             vfs && !vfs.children?.length && !vfs.source ? entry('warning', t`You have no shared files`, SOLUTION_SEP, fsLink('add some')) : null,
             account?.adminActualAccess ? entry('', t("Welcome, {username}", { username: username }))
-                : entry('', md(t`localhost_admin_access_notice`),
-                    ...status.anyAccountCanLoginAdmin ? [] : [SOLUTION_SEP, t`to access from another computer, you must `, h(InLink, { to:'/accounts' }, md(t`create an account with *admin* permission`))] ),
+                : entry('', md(t`localhost_admin_access_notice`), SOLUTION_SEP,
+                    h(Btn, { variant: 'outlined', size: 'small', onClick: requireAdminLogin }, t`Always require admin login`),
+                ),
             !href && entry('warning', t`Frontend unreachable: `,
                 _.map(serverErrors, (v,k) => k + " " + t(v ? "is in error" : "is off")).join(', '),
                 !errors.length && [ SOLUTION_SEP, cfgLink('switch_http_or_https_on') ]
@@ -299,12 +301,13 @@ type Color = '' | 'success' | 'warning' | 'error'
 
 function entry(color: Color, ...content: ReactNode[]) {
     return h(Box, {
-            sx: { fontSize: 'x-large', color: th => color && th.palette[color]?.main },
+            sx: { display: 'flex', alignItems: 'baseline', gap: 1, fontSize: 'x-large', color: th => color && th.palette[color]?.main },
         },
-        h(({ success: CheckCircle, info: Info, '': Info, warning: Warning, error: Error })[color], {
-            sx: { mr: 1, color: color ? undefined : 'primary.main' }
-        }),
-        h('span', { style: ['warning', 'error'].includes(color) ? { animation: '.5s blink 2' } : undefined },
+        // use inline middle alignment without letting the icon's line box increase the row height
+        h('span', { style: { height: '1em' } }, h(({ success: CheckCircle, info: Info, '': Info, warning: Warning, error: Error })[color], {
+            sx: { verticalAlign: 'middle', transform: 'translateY(-2px)', color: color ? undefined : 'primary.main' }
+        })),
+        h('div', { style: ['warning', 'error'].includes(color) ? { animation: '.5s blink 2' } : undefined },
             ...content)
     )
 }

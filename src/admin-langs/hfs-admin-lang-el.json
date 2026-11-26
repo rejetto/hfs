@@ -1068,6 +1068,7 @@
         "You may disrupt https service, kicking you out": "Μπορεί να διακόψετε την υπηρεσία https, διώχνοντάς σας έξω",
         "port_forward_check_existing": "Μπορεί να θέλετε να ελέγξετε αν αυτό συμβαίνει ήδη πριν δοκιμάσετε τα ακόλουθα.",
         "localhost_admin_access_notice": "Έχετε πρόσβαση στον πίνακα διαχειριστή χωρίς λογαριασμό επειδή είστε σε localhost",
+        "Always require admin login": "Να απαιτείται πάντα σύνδεση στον πίνακα διαχείρισης",
         "Your certificate is still good": "Το πιστοποιητικό σου είναι ακόμα καλό",
         "configured_address_failed_testing_ip": "Η διαμορφωμένη διεύθυνσή σας {checkUrl} δεν φαίνεται να λειτουργεί 😰\nακόμα, θα δοκιμάσουμε τη διεύθυνση IP σας 🤞",
         "isp_may_block_low_ports": "Ο πάροχος Διαδικτύου σας ενδέχεται να αποκλείει θύρες κάτω από το 1024.",

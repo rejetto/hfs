@@ -1068,6 +1068,7 @@
         "You may disrupt https service, kicking you out": "Може да нарушите услугата https, което ще ви изгони",
         "port_forward_check_existing": "Може да искате да проверите дали това вече е така, преди да опитате следното.",
         "localhost_admin_access_notice": "Влизате в административния панел без акаунт, защото сте на локален хост",
+        "Always require admin login": "Винаги изисквайте вход в административния панел",
         "Your certificate is still good": "Вашият сертификат все още е добър",
         "configured_address_failed_testing_ip": "Вашият конфигуриран адрес {checkUrl} изглежда не работи 😰\nвсе пак, ще тестваме IP адреса ви 🤞",
         "isp_may_block_low_ports": "Вашият интернет доставчик може да блокира портове под 1024.",

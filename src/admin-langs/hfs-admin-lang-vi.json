@@ -1068,6 +1068,7 @@
         "You may disrupt https service, kicking you out": "Bạn có thể làm gián đoạn dịch vụ https, đuổi bạn ra ngoài",
         "port_forward_check_existing": "Bạn có thể muốn kiểm tra xem trường hợp đó có xảy ra hay không trước khi thử cách sau.",
         "localhost_admin_access_notice": "Bạn đang truy cập Bảng quản trị mà không cần tài khoản vì bạn đang sử dụng localhost",
+        "Always require admin login": "Luôn yêu cầu đăng nhập vào bảng quản trị",
         "Your certificate is still good": "Chứng chỉ của bạn vẫn tốt",
         "configured_address_failed_testing_ip": "Địa chỉ được định cấu hình của bạn {checkUrl} dường như không hoạt động 😰\nvẫn vậy, chúng tôi sẽ kiểm tra địa chỉ IP của bạn 🤞",
         "isp_may_block_low_ports": "Nhà cung cấp dịch vụ Internet của bạn có thể đang chặn các cổng dưới 1024.",

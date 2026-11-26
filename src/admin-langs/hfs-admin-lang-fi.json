@@ -1064,6 +1064,7 @@
         "You may disrupt https service, kicking you out": "Saatat häiritä https-palvelua ja potkia sinut ulos",
         "port_forward_check_existing": "Haluat ehkä tarkistaa, onko näin jo, ennen kuin yrität seuraavaa.",
         "localhost_admin_access_notice": "Pääset hallintapaneeliin ilman tiliä, koska olet localhostissa",
+        "Always require admin login": "Vaadi aina kirjautuminen hallintapaneeliin",
         "Your certificate is still good": "Todistuksenne on edelleen hyvä",
         "configured_address_failed_testing_ip": "Määritetty osoitteesi {checkUrl} ei näytä toimivan 😰\nsilti, testaamme IP-osoitteesi 🤞",
         "isp_may_block_low_ports": "Internet-palveluntarjoajasi saattaa estää portit, jotka ovat alle 1024.",

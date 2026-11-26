@@ -1068,6 +1068,7 @@
         "You may disrupt https service, kicking you out": "Anda mungkin mengganggu perkhidmatan https, menendang anda keluar",
         "port_forward_check_existing": "Anda mungkin ingin menyemak sama ada itu sudah berlaku sebelum mencuba perkara berikut.",
         "localhost_admin_access_notice": "Anda mengakses panel Pentadbiran tanpa akaun kerana anda menggunakan localhost",
+        "Always require admin login": "Sentiasa wajibkan log masuk ke panel pentadbir",
         "Your certificate is still good": "Sijil anda masih baik",
         "configured_address_failed_testing_ip": "Alamat anda yang dikonfigurasikan {checkUrl} nampaknya tidak berfungsi 😰\nmasih, kami akan menguji alamat IP anda 🤞",
         "isp_may_block_low_ports": "Pembekal Internet anda mungkin menyekat port di bawah 1024.",

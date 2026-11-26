@@ -1068,6 +1068,7 @@
         "You may disrupt https service, kicking you out": "Galite sutrikdyti https paslaugą ir jus išstumti",
         "port_forward_check_existing": "Galbūt norėsite patikrinti, ar taip jau yra, prieš bandydami toliau nurodytus veiksmus.",
         "localhost_admin_access_notice": "Prieinate prie administratoriaus skydelio be paskyros, nes esate „localhost“.",
+        "Always require admin login": "Visada reikalauti prisijungti prie administratoriaus skydelio",
         "Your certificate is still good": "Jūsų sertifikatas vis dar geras",
         "configured_address_failed_testing_ip": "Atrodo, kad jūsų sukonfigūruotas adresas {checkUrl} neveikia 😰\nvis tiek, mes išbandysime jūsų IP adresą 🤞",
         "isp_may_block_low_ports": "Jūsų interneto tiekėjas gali blokuoti prievadus, kurių numeris mažesnis nei 1024.",

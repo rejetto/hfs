@@ -1068,6 +1068,7 @@
         "You may disrupt https service, kicking you out": "https サービスを中断して追い出される可能性があります",
         "port_forward_check_existing": "次のことを試す前に、すでにそうなっているかどうかを確認してください。",
         "localhost_admin_access_notice": "ローカルホストを使用しているため、アカウントなしで管理パネルにアクセスしています",
+        "Always require admin login": "管理パネルへのログインを常に必須にする",
         "Your certificate is still good": "証明書はまだ有効です",
         "configured_address_failed_testing_ip": "設定されたアドレス {checkUrl} は機能していないようです 😰\nそれでも、IP アドレスをテストします 🤞",
         "isp_may_block_low_ports": "インターネット プロバイダーが 1024 未満のポートをブロックしている可能性があります。",
