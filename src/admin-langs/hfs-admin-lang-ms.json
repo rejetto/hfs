@@ -63,7 +63,6 @@
         " or ": " atau ",
         "or_stop_process": " atau berhenti {process}",
         " won't be perfect": " tidak akan sempurna",
-        "(examples)": "(contoh)",
         "negated_filter_operator": "(bukan) {operator}",
         "{hours} hours": "{hours} jam",
         "{id}: delete configuration too?": "{id}: padam konfigurasi juga?",

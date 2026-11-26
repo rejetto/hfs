@@ -63,7 +63,6 @@
         " or ": " tai ",
         "or_stop_process": " tai lopeta {process}",
         " won't be perfect": " ei tule olemaan täydellinen",
-        "(examples)": "(esimerkkejä)",
         "negated_filter_operator": "(ei) {operator}",
         "{hours} hours": "{hours} tuntia",
         "{id}: delete configuration too?": "{id}: poistetaanko myös määritykset?",

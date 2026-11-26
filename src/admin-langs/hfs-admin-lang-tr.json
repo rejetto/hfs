@@ -63,7 +63,6 @@
         " or ": " veya ",
         "or_stop_process": " veya {process}'ı durdurun",
         " won't be perfect": " mükemmel olmayacak",
-        "(examples)": "(örnekler)",
         "negated_filter_operator": "(değil) {operator}",
         "{hours} hours": "{hours} saat",
         "{id}: delete configuration too?": "{id}: yapılandırma da silinsin mi?",

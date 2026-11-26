@@ -63,7 +63,6 @@
         " or ": " vagy ",
         "or_stop_process": " vagy állítsa le a {process}",
         " won't be perfect": " nem lesz tökéletes",
-        "(examples)": "(példák)",
         "negated_filter_operator": "(nem) {operator}",
         "{hours} hours": "{hours} óra",
         "{id}: delete configuration too?": "{id}: a konfigurációt is törli?",

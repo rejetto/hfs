@@ -63,7 +63,6 @@
         " or ": " ili ",
         "or_stop_process": " ili zaustavi {process}",
         " won't be perfect": " neće biti savršen",
-        "(examples)": "(primeri)",
         "negated_filter_operator": "(ne) {operator}",
         "{hours} hours": "{hours} sati",
         "{id}: delete configuration too?": "{id}: izbrisati i konfiguraciju?",

@@ -63,7 +63,6 @@
         " or ": " arba ",
         "or_stop_process": " arba sustabdyti {process}",
         " won't be perfect": " nebus tobula",
-        "(examples)": "(pavyzdžiai)",
         "negated_filter_operator": "(ne) {operator}",
         "{hours} hours": "{hours} valandos",
         "{id}: delete configuration too?": "{id}: taip pat ištrinti konfigūraciją?",

@@ -63,7 +63,6 @@
         " or ": " หรือ ",
         "or_stop_process": " หรือหยุด {process}",
         " won't be perfect": " จะไม่สมบูรณ์แบบ",
-        "(examples)": "(ตัวอย่าง)",
         "negated_filter_operator": "(ไม่ใช่) {operator}",
         "{hours} hours": "{hours} ชั่วโมง",
         "{id}: delete configuration too?": "{id}: ลบการกำหนดค่าด้วยหรือไม่",

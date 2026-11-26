@@ -63,7 +63,6 @@
         " or ": " 或 ",
         "or_stop_process": " 或停止 {process}",
         " won't be perfect": " 不太完美",
-        "(examples)": "（示例）",
         "negated_filter_operator": "（非）{operator}",
         "{hours} hours": "{hours} 小时",
         "{id}: delete configuration too?": "{id}：是否也删除配置？",

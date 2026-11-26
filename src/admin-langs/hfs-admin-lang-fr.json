@@ -59,7 +59,6 @@
         " or ": " ou ",
         "or_stop_process": " ou arrêtez {process}",
         " won't be perfect": " ne sera pas parfait",
-        "(examples)": "(exemples)",
         "negated_filter_operator": "(pas) {operator}",
         "{hours} hours": "{hours} heures",
         "{id}: delete configuration too?": "{id} : supprimer également la configuration ?",

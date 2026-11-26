@@ -63,7 +63,6 @@
         " or ": " hoặc ",
         "or_stop_process": " hoặc dừng {process}",
         " won't be perfect": " sẽ không hoàn hảo",
-        "(examples)": "(ví dụ)",
         "negated_filter_operator": "(không) {operator}",
         "{hours} hours": "{hours} giờ",
         "{id}: delete configuration too?": "{id}: cũng xóa cấu hình?",

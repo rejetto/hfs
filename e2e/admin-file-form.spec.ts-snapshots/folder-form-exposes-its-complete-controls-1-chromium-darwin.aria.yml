@@ -73,7 +73,7 @@
 - textbox "Masks"
 - paragraph:
   - text: Special field, leave empty unless you know what you are doing. YAML syntax.
-  - link "(examples)":
+  - link "Read more":
     - /url: https://github.com/rejetto/hfs/wiki/Masks-field
 - button "ctrl + enter": Apply
 - button "Add"

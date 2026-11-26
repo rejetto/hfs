@@ -191,7 +191,7 @@ export default function FileForm({ file, addToBar, statusApi, accountsApi, done,
             isDir && { k: 'masks', label: t`Masks`, multiline: true, xl: 6,
                 toField: yaml.stringify, fromField: v => v ? yaml.parse(v) : undefined,
                 comp: TextEditorField, lang: 'yaml',
-                helperText: [t`vfs_yaml_field_warning`, wikiLink('Masks-field', t`(examples)`)]
+                helperText: [t`vfs_yaml_field_warning`, wikiLink('Masks-field', t`Read more`)]
             },
         ]
     })

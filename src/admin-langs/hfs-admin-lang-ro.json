@@ -63,7 +63,6 @@
         " or ": " sau ",
         "or_stop_process": " sau opriți {process}",
         " won't be perfect": " nu va fi perfect",
-        "(examples)": "(exemple)",
         "negated_filter_operator": "(nu) {operator}",
         "{hours} hours": "{hours} ore",
         "{id}: delete configuration too?": "{id}: ștergeți și configurația?",

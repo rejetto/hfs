@@ -63,7 +63,6 @@
         " or ": " أو ",
         "or_stop_process": " أو توقف عن {process}",
         " won't be perfect": " لن تكون مثالية",
-        "(examples)": "(أمثلة)",
         "negated_filter_operator": "(لا) {operator}",
         "{hours} hours": "{hours} ساعة",
         "{id}: delete configuration too?": "{id}: هل تريد حذف التكوين أيضًا؟",

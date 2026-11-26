@@ -59,7 +59,6 @@
         " or ": " または ",
         "or_stop_process": " または {process} を停止します",
         " won't be perfect": " 完璧ではないでしょう",
-        "(examples)": "(例)",
         "negated_filter_operator": "(違います) {operator}",
         "{hours} hours": "{hours} 時間",
         "{id}: delete configuration too?": "{id}: 設定も削除しますか?",

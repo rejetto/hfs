@@ -63,7 +63,6 @@
         " or ": " или ",
         "or_stop_process": " или спрете {process}",
         " won't be perfect": " няма да е перфектно",
-        "(examples)": "(примери)",
         "negated_filter_operator": "(не) {operator}",
         "{hours} hours": "{hours} часа",
         "{id}: delete configuration too?": "{id}: изтриване на конфигурация също?",

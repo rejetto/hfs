@@ -63,7 +63,6 @@
         " or ": " ή ",
         "or_stop_process": " ή σταματήστε {process}",
         " won't be perfect": " δεν θα είναι τέλειο",
-        "(examples)": "(παραδείγματα)",
         "negated_filter_operator": "(όχι) {operator}",
         "{hours} hours": "{hours} ώρες",
         "{id}: delete configuration too?": "{id}: διαγραφή και διαμόρφωσης;",

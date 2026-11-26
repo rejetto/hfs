@@ -63,7 +63,6 @@
         " or ": " oder ",
         "or_stop_process": " oder stoppen Sie {process}",
         " won't be perfect": " wird nicht perfekt sein",
-        "(examples)": "(Beispiele)",
         "negated_filter_operator": "(nicht) {operator}",
         "{hours} hours": "{hours} Stunden",
         "{id}: delete configuration too?": "{id}: Konfiguration auch löschen?",
