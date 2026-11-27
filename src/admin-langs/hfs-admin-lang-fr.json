@@ -271,6 +271,7 @@
         "Delete unfinished uploads after": "Supprimer les téléversements inachevés après",
         "Delete {ip}": "Supprimer {ip}",
         "Delete {username}?": "Supprimer {username} ?",
+        "Remove references to the accounts being deleted?": "Supprimer les références aux comptes que vous supprimez ?",
         "delete_records_up_to": "Supprimer tous les enregistrements jusqu'à {timestamp}",
         "Delete language code \"{code}\"?": "Supprimer le code de langue \"{code}\" ?",
         "Delete permission": "Supprimer l'autorisation",

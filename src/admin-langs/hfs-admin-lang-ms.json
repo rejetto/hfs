@@ -275,6 +275,7 @@
         "Delete unfinished uploads after": "Padam muat naik yang belum selesai selepas",
         "Delete {ip}": "Padamkan {ip}",
         "Delete {username}?": "Padamkan {username}?",
+        "Remove references to the accounts being deleted?": "Alih keluar rujukan kepada akaun yang hendak dipadamkan?",
         "delete_records_up_to": "Padamkan semua rekod sehingga {timestamp}",
         "Delete language code \"{code}\"?": "Padamkan kod bahasa \"{code}\"?",
         "Delete permission": "Padamkan kebenaran",

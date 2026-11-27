@@ -275,6 +275,7 @@
         "Delete unfinished uploads after": "Poista keskeneräiset lähetykset jälkeen",
         "Delete {ip}": "Poista {ip}",
         "Delete {username}?": "Poistetaanko {username}?",
+        "Remove references to the accounts being deleted?": "Poistetaanko viittaukset poistettaviin tileihin?",
         "delete_records_up_to": "Poista kaikki tietueet {timestamp} asti",
         "Delete language code \"{code}\"?": "Poistetaanko kielikoodi \"{code}\"?",
         "Delete permission": "Poista käyttöoikeus",

@@ -275,6 +275,7 @@
         "Delete unfinished uploads after": "Διαγραφή ημιτελών μεταφορτώσεων μετά από",
         "Delete {ip}": "Διαγραφή {ip}",
         "Delete {username}?": "Διαγραφή {username};",
+        "Remove references to the accounts being deleted?": "Να αφαιρεθούν οι αναφορές στους λογαριασμούς που διαγράφετε;",
         "delete_records_up_to": "Διαγραφή όλων των εγγραφών έως {timestamp}",
         "Delete language code \"{code}\"?": "Διαγραφή του κωδικού γλώσσας \"{code}\";",
         "Delete permission": "Διαγραφή άδειας",

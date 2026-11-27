@@ -2,7 +2,7 @@
 
 import { t } from './i18n'
 import { createElement as h, useState, useEffect, Fragment, useMemo, ReactNode } from "react"
-import { apiCall, useApiEx } from './api'
+import { useApiEx } from './api'
 import { Alert, Box, Card, CardContent, Grid, List, ListItem, ListItemText, Typography } from '@mui/material'
 import {
     AccountTree, ChevronRight, Close, Delete, DoNotDisturb, ExpandMore, Group, MilitaryTech, Person, PersonAdd, Schedule
@@ -16,6 +16,7 @@ import _ from 'lodash'
 import { alertDialog, confirmDialog } from './dialog'
 import { state, useSnapState } from './state'
 import { importAccountsCsv } from './importAccountsCsv'
+import { deleteAccounts } from './deleteAccounts'
 import type apiAccounts from '../../src/api.accounts'
 
 export type Account = Jsonify<ReturnType<typeof apiAccounts.get_accounts>['list'][0]>
@@ -41,7 +42,7 @@ export default function AccountsPage() {
         : selectionMode && sel.length > 1 ? h(Fragment, {},
                 h(Flex, {},
                     h(Typography, {variant: 'h6'}, t('select_count', { n: sel.length })),
-                    h(Btn, { onClick: deleteAccounts, icon: Delete }, t`Remove`),
+                    h(Btn, { onClick: deleteSelectedAccounts, icon: Delete }, t`Remove`),
                 ),
                 h(List, {},
                     _.uniq(sel.map(userFromItemId)).map(username =>
@@ -179,21 +180,15 @@ export default function AccountsPage() {
         setSel([])
     }
 
-    async function deleteAccounts() {
+    async function deleteSelectedAccounts() {
         if (typeof sel === 'string') return
         if (sel.some(x => userFromItemId(x) === username))
             if (!await confirmDialog(t`current_account_delete_warning`)) return
-        const toDelete = _.without(_.uniq(sel.map(userFromItemId)), username)
+        const toDelete = _.uniq(sel.map(userFromItemId).filter((name): name is string => name !== undefined && name !== username))
         if (!toDelete.length)
             return alertDialog(t`Nothing to delete`, 'info')
         if (!await confirmDialog(t('delete_items', { n: toDelete.length }))) return
-        const errors = []
-        for (const username of toDelete)
-            if (!await apiCall('del_account', { username }).then(() => 1, () => 0))
-                errors.push(username)
-        reload()
-        if (errors.length)
-            return alertDialog(t('items_delete_failed', { n: errors.length, list: errors.join(', ') }), 'error')
+        await deleteAccounts(toDelete, reload)
     }
 
 }

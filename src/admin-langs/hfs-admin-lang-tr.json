@@ -275,6 +275,7 @@
         "Delete unfinished uploads after": "Tamamlanmamış yüklemeleri şu süre sonra sil",
         "Delete {ip}": "{ip}'ı sil",
         "Delete {username}?": "{username} silinsin mi?",
+        "Remove references to the accounts being deleted?": "Silinecek hesaplara yapılan başvurular kaldırılsın mı?",
         "delete_records_up_to": "{timestamp}'a kadar olan tüm kayıtları silin",
         "Delete language code \"{code}\"?": "\"{code}\" dil kodu silinsin mi?",
         "Delete permission": "İzni sil",

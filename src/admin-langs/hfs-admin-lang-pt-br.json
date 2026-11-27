@@ -275,6 +275,7 @@
         "Delete unfinished uploads after": "Excluir uploads inacabados após",
         "Delete {ip}": "Excluir {ip}",
         "Delete {username}?": "Excluir {username}?",
+        "Remove references to the accounts being deleted?": "Remover as referências às contas que você está excluindo?",
         "delete_records_up_to": "Exclua todos os registros até {timestamp}",
         "Delete language code \"{code}\"?": "Excluir o código de idioma \"{code}\"?",
         "Delete permission": "Excluir permissão",

@@ -275,6 +275,7 @@
         "Delete unfinished uploads after": "Onvoltooide uploads verwijderen na",
         "Delete {ip}": "Verwijder {ip}",
         "Delete {username}?": "{username} verwijderen?",
+        "Remove references to the accounts being deleted?": "Verwijzingen naar de te verwijderen accounts weghalen?",
         "delete_records_up_to": "Verwijder alle records tot {timestamp}",
         "Delete language code \"{code}\"?": "Taalcode \"{code}\" verwijderen?",
         "Delete permission": "Recht verwijderen",

@@ -275,6 +275,7 @@
         "Delete unfinished uploads after": "حذف التحميلات غير المكتملة بعد",
         "Delete {ip}": "حذف {ip}",
         "Delete {username}?": "هل تريد حذف {username}؟",
+        "Remove references to the accounts being deleted?": "هل تريد إزالة الإشارات إلى الحسابات التي تحذفها؟",
         "delete_records_up_to": "حذف كافة السجلات حتى {timestamp}",
         "Delete language code \"{code}\"?": "هل تريد حذف رمز اللغة \"{code}\"؟",
         "Delete permission": "حذف إذن",

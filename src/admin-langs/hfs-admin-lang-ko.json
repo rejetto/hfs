@@ -275,6 +275,7 @@
         "Delete unfinished uploads after": "다음 시간 후 미완료 업로드 삭제",
         "Delete {ip}": "{ip} 삭제",
         "Delete {username}?": "{username}을 삭제하시겠습니까?",
+        "Remove references to the accounts being deleted?": "삭제할 계정에 대한 참조를 제거할까요?",
         "delete_records_up_to": "{timestamp}까지의 모든 레코드를 삭제합니다.",
         "Delete language code \"{code}\"?": "언어 코드 '{code}'을 삭제하시겠습니까?",
         "Delete permission": "권한 삭제",

@@ -1046,6 +1046,10 @@ This section is still partially documented, and you may need to have a look at t
   If you need to work on the original, please be async (return promise) so that HFS knows when you are done and will delay deletion accordingly. 
   - parameters: { path, zipPath }
   - async supported
+- `accountReferences` (HFS 3.5): running plugins can participate in account deletion from Admin.
+  - parameters: `{ usernames: string[], cleanup: boolean }` with normalized account names
+  - With `cleanup: false`, return a short label describing matching references, or nothing if there are none. Leave the references intact.
+  - With `cleanup: true`, remove references to the accounts in `usernames`. HFS sends this only when the administrator requests cleanup and only for accounts successfully deleted. Async handlers are supported.
 - `accountRenamed`
   - parameters: { from, to } 
 - `pluginDownload`

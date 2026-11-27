@@ -275,6 +275,7 @@
         "Delete unfinished uploads after": "Befejezetlen feltöltések törlése ennyi idő után",
         "Delete {ip}": "{ip} törlése",
         "Delete {username}?": "Törli a következőt: {username}?",
+        "Remove references to the accounts being deleted?": "Eltávolítja a törlendő fiókokra mutató hivatkozásokat?",
         "delete_records_up_to": "Törölje az összes rekordot {timestamp} értékig",
         "Delete language code \"{code}\"?": "Törli a „{code}” nyelvkódot?",
         "Delete permission": "Engedély törlése",

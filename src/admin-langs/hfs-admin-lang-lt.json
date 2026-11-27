@@ -275,6 +275,7 @@
         "Delete unfinished uploads after": "Ištrinti nebaigtus įkėlimus po",
         "Delete {ip}": "Ištrinti {ip}",
         "Delete {username}?": "Ištrinti {username}?",
+        "Remove references to the accounts being deleted?": "Ar pašalinti nuorodas į trinamas paskyras?",
         "delete_records_up_to": "Ištrinti visus įrašus iki {timestamp}",
         "Delete language code \"{code}\"?": "Ištrinti kalbos kodą „{code}“?",
         "Delete permission": "Ištrinti leidimą",

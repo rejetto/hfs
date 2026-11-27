@@ -9,8 +9,11 @@ import _ from 'lodash'
 import { HTTP_BAD_REQUEST, HTTP_CONFLICT, HTTP_NOT_FOUND } from './const'
 import { getCurrentUsername } from './auth'
 import { getSessionStamp } from './sessionStamp'
-import { apiAssertTypes, objFromKeys, onlyTruthy, with_ } from './misc'
+import { apiAssertTypes, CFG, objFromKeys, onlyTruthy, wantArray, with_ } from './misc'
 import { pickProps } from './api.vfs'
+import { getConfig, setConfig } from './config'
+import { mapVfsAccountLists, saveVfs } from './vfs'
+import events from './events'
 
 function serializeAccount(ac: Account | undefined) {
     if (!ac) return
@@ -89,13 +92,25 @@ export default  {
         return acc ? _.pick(acc, 'username') : new ApiError(HTTP_BAD_REQUEST) // return username because it is normalized
     },
 
-    del_account({ username }) {
-        apiAssertTypes({ string_array: { username } })
-        if (Array.isArray(username)) {
-            const errors = _.pickBy(objFromKeys(username, u => delAccount(u) ? undefined : HTTP_NOT_FOUND))
-            return _.isEmpty(errors) ? {} : { errors }
+    get_account_references({ username }) {
+        return editAccountReferences(new Set(accountNames(username).map(normalizeUsername)))
+    },
+
+    async del_account({ username, cleanupReferences }) {
+        apiAssertTypes({ boolean_undefined: { cleanupReferences } })
+        const deleted = new Set<string>()
+        const failed: string[] = []
+        for (const name of accountNames(username)) {
+            if (delAccount(name))
+                deleted.add(normalizeUsername(name))
+            else
+                failed.push(name)
         }
-        return delAccount(username) ? {} : new ApiError(HTTP_NOT_FOUND)
+        if (cleanupReferences && deleted.size)
+            await editAccountReferences(deleted, true)
+        return !failed.length ? {} : Array.isArray(username)
+            ? { errors: objFromKeys(failed, () => HTTP_NOT_FOUND) }
+            : new ApiError(HTTP_NOT_FOUND)
     },
 
     invalidate_sessions({ username }) {
@@ -105,3 +120,35 @@ export default  {
     },
 
 } satisfies ApiHandlers
+
+function accountNames(username: unknown): string[] {
+    apiAssertTypes({ string_array: { username } })
+    const names = wantArray(username)
+    if (!names.every((name): name is string => typeof name === 'string'))
+        throw new ApiError(HTTP_BAD_REQUEST, 'bad username')
+    return names
+}
+
+async function editAccountReferences(names: Set<string>, cleanup = false) {
+    let vfs = false
+    const vfsChanged = mapVfsAccountLists(list => {
+        if (!list.some(name => names.has(name))) return list
+        vfs = true
+        return cleanup ? removeNames(list) : list
+    })
+    const showUploader = getConfig(CFG.show_uploader)
+    const uploader = Array.isArray(showUploader) && showUploader.some(name => names.has(name))
+    if (cleanup && uploader)
+        await setConfig({ [CFG.show_uploader]: removeNames(showUploader) }, true)
+    if (vfsChanged)
+        await saveVfs()
+    const reports = await events.emitAsync('accountReferences', { usernames: [...names], cleanup })
+    const plugins = reports?.filter((label): label is string => typeof label === 'string' && label.length > 0)
+    return { vfs, uploader, ...(plugins?.length && { plugins }) }
+
+    function removeNames(list: string[]) {
+        const remaining = list.filter(name => !names.has(name))
+        // an empty list must remain an explicit denial instead of falling back to inherited permissions
+        return remaining.length ? remaining : false
+    }
+}

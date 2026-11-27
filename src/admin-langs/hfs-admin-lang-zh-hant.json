@@ -275,6 +275,7 @@
         "Delete unfinished uploads after": "刪除未完成上傳的時間：",
         "Delete {ip}": "刪除 {ip}",
         "Delete {username}?": "刪除 {username}？",
+        "Remove references to the accounts being deleted?": "要移除對即將刪除的帳號的參照嗎？",
         "delete_records_up_to": "刪除 {timestamp} 之前的全部記錄",
         "Delete language code \"{code}\"?": "刪除語言代碼「{code}」？",
         "Delete permission": "刪除權限",

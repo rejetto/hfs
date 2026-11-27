@@ -25,7 +25,8 @@ test('selecting another account in multiple groups avoids a self-deletion warnin
     const list = ['group-a', 'group-b'].map(username => ({ username, isGroup: true, members: ['member'], directMembers: ['member'] }))
     await page.route('**/~/api/get_accounts', route => route.fulfill({ json: { list: [...list, member] } }))
     await page.route('**/~/api/refresh_session', route => route.fulfill({ json: { username: 'admin', isAdmin: true } }))
-    const deleted: string[] = []
+    await page.route('**/~/api/get_account_references', route => route.fulfill({ json: { vfs: false, uploader: false } }))
+    const deleted: string[][] = []
     await page.route('**/~/api/del_account', route => {
         deleted.push(route.request().postDataJSON().username)
         return route.fulfill({ json: {} })
@@ -42,8 +43,42 @@ test('selecting another account in multiple groups avoids a self-deletion warnin
     await expect(dialog).toContainText('Delete 1 item?')
     await expect(dialog).not.toContainText('account you are using')
     await dialog.getByRole('button', { name: 'Go', exact: true }).click()
-    await expect.poll(() => deleted).toEqual(['member'])
+    await expect.poll(() => deleted).toEqual([['member']])
 })
+
+for (const action of ['Go', "Don't", 'Cancel']) {
+    test(`account deletion reference confirmation handles ${action}`, async ({ page }) => {
+        await page.setViewportSize({ width: 1400, height: 900 })
+        await page.route('**/~/api/get_accounts', route => route.fulfill({ json: { list: [{
+            username: 'member', hasPassword: true, isGroup: false, canLogin: true,
+            canChangePassword: true, members: [], directMembers: [],
+        }] } }))
+        // one case has references only in a plugin, as that alone must be enough to ask
+        const references = action === 'Cancel' ? { vfs: false, uploader: false, plugins: ['Settings backup'] } : { vfs: true, uploader: true }
+        await page.route('**/~/api/get_account_references', route => route.fulfill({ json: references }))
+        const deletions: unknown[] = []
+        await page.route('**/~/api/del_account', route => {
+            deletions.push(route.request().postDataJSON())
+            return route.fulfill({ json: {} })
+        })
+        await page.goto(process.env.ADMIN_ACCOUNTS_URL || `http://localhost:${port}/~/admin/#/accounts`)
+        await page.getByRole('treeitem', { name: 'member', exact: true }).click()
+        await page.getByRole('button', { name: 'Delete', exact: true }).click()
+        const dialog = page.getByRole('dialog')
+        await dialog.getByRole('button', { name: 'Go', exact: true }).click()
+        await expect(dialog.getByText('Remove references to the accounts being deleted?', { exact: true })).toBeVisible()
+        if (action === 'Cancel') {
+            await page.keyboard.press('Escape')
+            await expect(dialog).toHaveCount(0)
+            await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeEnabled()
+            expect(deletions).toEqual([])
+        }
+        else {
+            await dialog.getByRole('button', { name: action, exact: true }).click()
+            await expect.poll(() => deletions).toEqual([{ username: 'member', cleanupReferences: action === 'Go' }])
+        }
+    })
+}
 
 test('IP auto-login explains the hostname requirement', async ({ page }) => {
     await page.setViewportSize({ width: 1400, height: 900 })

@@ -275,6 +275,7 @@
         "Delete unfinished uploads after": "Xóa lượt tải lên chưa hoàn tất sau",
         "Delete {ip}": "Xóa {ip}",
         "Delete {username}?": "Xóa {username}?",
+        "Remove references to the accounts being deleted?": "Xóa các tham chiếu đến những tài khoản đang được xóa?",
         "delete_records_up_to": "Xóa tất cả bản ghi lên tới {timestamp}",
         "Delete language code \"{code}\"?": "Xóa mã ngôn ngữ \"{code}\"?",
         "Delete permission": "Xóa quyền",

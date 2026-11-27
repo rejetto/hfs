@@ -6,9 +6,60 @@ import { mkdtemp, writeFile, readFile, rm, rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { isDeepStrictEqual } from 'node:util'
 import yaml from 'yaml'
 import { KvStorage } from '@rejetto/kvstorage'
 import { createVerifierAndSalt, SRPParameters, SRPRoutines } from 'tssrp6a'
+
+test('account deletion cleans permission references only with confirmation', { timeout: 15000 }, async t => {
+    const { cwd, start } = await workspace(t)
+    const vfs = {
+        can_read: ['alice', 'bob'],
+        children: [{ name: 'private', can_read: { this: ['alice'], children: ['bob'] } }],
+        masks: {
+            '*.txt': { can_see: ['alice', 'missing'], can_read: 'can_see' },
+            '*.log': null,
+        },
+    }
+    await writeFile(join(cwd, 'config.yaml'), yaml.stringify({
+        accounts: { alice: { notes: 'Alice' }, bob: { notes: 'Bob' } },
+        vfs, show_uploader: ['alice'],
+    }))
+    const pluginLog = join(cwd, 'plugin-cleanup.json')
+    const server = await start({ HFS_SERVER_CODE: `exports.init = api => {
+        api.events.on('accountReferences', async ({ usernames, cleanup }) => {
+            if (!usernames.includes('alice')) return
+            if (cleanup) await require('node:fs/promises').writeFile(${JSON.stringify(pluginLog)}, JSON.stringify(usernames))
+            return "Plugin links (2)"
+        })
+    }` })
+    assert.deepEqual(await (await server.api('get_account_references', { username: 'ALICE' })).json(),
+        { vfs: true, uploader: true, plugins: ['Plugin links (2)'] })
+    assert.deepEqual(await (await server.api('get_account_references', { username: 'unreferenced' })).json(),
+        { vfs: false, uploader: false })
+    assert.equal((await server.api('del_account', { username: ['alice', 1], cleanupReferences: true })).status, 400)
+    assert.equal((await server.api('del_account', { username: 'alice' })).status, 200)
+    await assert.rejects(readFile(pluginLog), { code: 'ENOENT' })
+    assert.deepEqual(await (await server.api('get_config', { only: ['vfs', 'show_uploader'] })).json(),
+        { vfs, show_uploader: ['alice'] })
+    assert.equal((await server.api('add_account', { username: 'alice', notes: 'Alice' })).status, 200)
+    const deleted = await server.api('del_account', { username: ['ALICE', 'missing'], cleanupReferences: true })
+    assert.deepEqual(await deleted.json(), { errors: { missing: 404 } })
+    assert.deepEqual(JSON.parse(await readFile(pluginLog, 'utf8')), ['alice'])
+    const cleanedVfs = {
+        can_read: ['bob'],
+        children: [{ name: 'private', can_read: { this: false, children: ['bob'] } }],
+        masks: {
+            '*.txt': { can_see: ['missing'], can_read: 'can_see' },
+            '*.log': null,
+        },
+    }
+    assert.deepEqual(await (await server.api('get_config', { only: ['vfs', 'show_uploader'] })).json(),
+        { vfs: cleanedVfs, show_uploader: false })
+    await persisted(cwd, saved => !saved.accounts?.alice && 'bob' in (saved.accounts ?? {})
+        && 'vfs' in saved && isDeepStrictEqual(saved.vfs, cleanedVfs)
+        && 'show_uploader' in saved && saved.show_uploader === false)
+})
 
 for (const via of ['api', 'file', 'offline'] as const)
     test(`account configuration changes reconcile sessions via ${via}`, { timeout: 25000 }, async t => {

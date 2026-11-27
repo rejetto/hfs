@@ -14,6 +14,7 @@ import { AutoDelete, Delete } from '@mui/icons-material'
 import { state, useSnapState } from './state'
 import VfsPathField from './VfsPathField'
 import { DateTimeField } from './DateTimeField'
+import { deleteAccounts } from './deleteAccounts'
 
 export default function AccountForm({ account, done, groups, addToBar, reload }: {
     account: Account,
@@ -52,7 +53,7 @@ export default function AccountForm({ account, done, groups, addToBar, reload }:
                 title: t`Delete`,
                 confirm: t("Delete {username}?", { username: account.username }),
                 ...username === account.username && { disabled: true, title: t`Cannot delete current account` },
-                onClick: () => apiCall('del_account', { username: account.username }).then(reload)
+                onClick: () => deleteAccounts(account.username, reload)
             }),
             h(IconBtn, {
                 icon: AutoDelete,
@@ -103,7 +104,7 @@ export default function AccountForm({ account, done, groups, addToBar, reload }:
                         h(Btn, {
                             icon: Delete,
                             confirm: t('delete_items', { n: account.members.length }),
-                            onClick: () => apiCall('del_account', { username: account.members }).then(reload),
+                            onClick: () => deleteAccounts(members, reload),
                             sx: { verticalAlign: 'text-top' }
                         }),
                 ),

@@ -275,6 +275,7 @@
         "Delete unfinished uploads after": "Изтриване на незавършени качвания след",
         "Delete {ip}": "Изтриване на {ip}",
         "Delete {username}?": "Изтриване на {username}?",
+        "Remove references to the accounts being deleted?": "Да се премахнат ли препратките към акаунтите, които изтривате?",
         "delete_records_up_to": "Изтриване на всички записи до {timestamp}",
         "Delete language code \"{code}\"?": "Изтриване на кода на езика „{code}“?",
         "Delete permission": "Изтриване на разрешение",

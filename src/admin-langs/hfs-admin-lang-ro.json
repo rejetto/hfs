@@ -275,6 +275,7 @@
         "Delete unfinished uploads after": "Șterge încărcările neterminate după",
         "Delete {ip}": "Ștergeți {ip}",
         "Delete {username}?": "Ștergeți {username}?",
+        "Remove references to the accounts being deleted?": "Eliminați referințele la conturile pe care le ștergeți?",
         "delete_records_up_to": "Ștergeți toate înregistrările până la {timestamp}",
         "Delete language code \"{code}\"?": "Ștergeți codul de limbă „{code}”?",
         "Delete permission": "Șterge permisiunea",

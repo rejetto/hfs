@@ -846,26 +846,42 @@ export function renameUnderPath(rename:undefined | Record<string,string>, path: 
 }
 
 events.on('accountRenamed', ({ from, to }) => {
-    ;(function renameInNode(n: VfsNode) {
-        for (const k of PERM_KEYS)
-            renameInPerm(n[k])
+    if (mapVfsAccountLists(list => list.includes(from) ? list.map(name => name === from ? to : name) : list))
+        void saveVfs()
+})
 
-        if (n.masks)
-            Object.values(n.masks).forEach(renameInNode)
-        n.children?.forEach(renameInNode)
-    })(vfs.compiled())
-    saveVfs()
+export function mapVfsAccountLists(map: (list: string[]) => string[] | false) {
+    let changed = false
+    visitNode(vfs.compiled())
+    return changed
 
-    function renameInPerm(a?: WhoVfs) {
-        if (isWhoObject(a)) {
-            renameInPerm(a.this)
-            renameInPerm(a.children)
-            return
+    function visitNode(node: VfsNode) {
+        for (const key of PERM_KEYS) {
+            const who = node[key]
+            const next = visitPermission(who)
+            if (next !== who)
+                node[key] = next
         }
-        if (Array.isArray(a))
-            for (let i=0; i < a.length; i++)
-                if (a[i] === from)
-                    a[i] = to
+        // empty YAML masks are ignored when applying rules, so they have no references to scan
+        for (const mask of Object.values(node.masks ?? {}))
+            if (mask)
+                visitNode(mask)
+        node.children?.forEach(visitNode)
     }
 
-})
+    function visitPermission(who?: WhoVfs): WhoVfs | undefined {
+        if (isWhoObject(who)) {
+            const forNode = visitPermission(who.this)
+            const forChildren = visitPermission(who.children)
+            if (forNode !== who.this || forChildren !== who.children)
+                return { ...who, this: forNode, children: forChildren }
+        }
+        if (Array.isArray(who)) {
+            const next = map(who)
+            if (next !== who)
+                changed = true
+            return next
+        }
+        return who
+    }
+}

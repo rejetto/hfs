@@ -275,6 +275,7 @@
         "Delete unfinished uploads after": "ลบการอัปโหลดที่ยังไม่เสร็จหลังจาก",
         "Delete {ip}": "ลบ {ip}",
         "Delete {username}?": "ลบ {username} หรือไม่",
+        "Remove references to the accounts being deleted?": "ลบการอ้างอิงถึงบัญชีที่กำลังจะลบหรือไม่?",
         "delete_records_up_to": "ลบบันทึกทั้งหมดไม่เกิน {timestamp}",
         "Delete language code \"{code}\"?": "ลบรหัสภาษา \"{code}\" หรือไม่",
         "Delete permission": "ลบการอนุญาต",

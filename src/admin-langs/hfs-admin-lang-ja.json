@@ -271,6 +271,7 @@
         "Delete unfinished uploads after": "未完了のアップロードを次の時間後に削除",
         "Delete {ip}": "{ip} を削除",
         "Delete {username}?": "{username} を削除しますか?",
+        "Remove references to the accounts being deleted?": "削除対象のアカウントへの参照を削除しますか？",
         "delete_records_up_to": "{timestamp} までのすべてのレコードを削除します",
         "Delete language code \"{code}\"?": "言語コード「{code}」を削除しますか?",
         "Delete permission": "削除権限",
