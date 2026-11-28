@@ -168,7 +168,7 @@ export async function openFileMenu(entry: DirEntry, ev: MouseEvent, addToMenu: (
 
     function FolderSize() {
         const [id, setId] = useState('')
-        const { data, error, loading } = useApi(id && 'get_folder_size', { uri: entry.uri, id }, { timeout: false })
+        const { data, error, loading } = useApi(id && 'calculate_folder_size', { uri: entry.uri, id }, { timeout: false })
         const partial = useApi(loading && 'get_folder_size_partial', { id })
         useInterval(partial.reload, 1000)
         return showRes(data || error)

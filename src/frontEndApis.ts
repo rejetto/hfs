@@ -168,7 +168,8 @@ export const frontEndApis: ApiHandlers = {
         return partialFolderSize.get(id) || new ApiError(HTTP_NOT_FOUND)
     },
 
-    async get_folder_size({ uri, id }, ctx) {
+    // avoid the get_ prefix so a cross-site navigation cannot start a calculation with a known progress ID (an attacker may give a link with an ID and then read the result)
+    async calculate_folder_size({ uri, id }, ctx) {
         apiAssertTypes({ string: { uri }, string_undefined: { id } })
         const folder = await urlToNode(uri, ctx)
         if (!folder)

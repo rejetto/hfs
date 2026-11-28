@@ -508,25 +508,33 @@ paths:
                 type: object
                 properties: {}
       security: []
-  /~/api/get_folder_size:
-    get:
+  /~/api/calculate_folder_size:
+    post:
       summary: Folder size
       deprecated: false
       description: calculates the total size of a folder
       tags:
         - Front-end
       parameters:
-        - name: uri
-          in: query
-          required: true
+        - name: x-hfs-anti-csrf
+          in: header
+          example: '1'
           schema:
             type: string
-        - name: id
-          in: query
-          description: Supply a fresh, unpredictable ID to enable progress polling. Reusing an active ID returns 409.
-          required: false
-          schema:
-            type: string
+            default: '1'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - uri
+              properties:
+                uri:
+                  type: string
+                id:
+                  type: string
+                  description: Supply a fresh, unpredictable ID to enable progress polling. Reusing an active ID returns 409.
       responses:
         '200':
           description: folder size

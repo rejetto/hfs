@@ -1297,15 +1297,19 @@ describe('basics', () => {
     test('rename.bad encoding', reqApi('rename', { uri: '%a', dest: 'anything' }, 400))
     test('move_files.bad encoding', reqApi('move_files', { uri_from: ['%a'], uri_to: '%a' }, 400))
 
-    test('folder size', reqApi('get_folder_size', { uri: 'f1/page' }, res => res.bytes === 6328 ))
-    test('folder size.cant', reqApi('get_folder_size', { uri: 'for-admins' }, 401))
+    test('folder size', reqApi('calculate_folder_size', { uri: 'f1/page' }, res => res.bytes === 6328 ))
+    test('folder size requires anti-CSRF for browser navigation', req(API + 'calculate_folder_size?uri=/f1/page&id=test', 418, {
+        headers: { 'user-agent': 'Mozilla/5.0' },
+    }))
+    test('folder size has no get_ alias', reqApi('get_folder_size', { uri: '/f1/page', id: 'test' }, { status: 400, re: /invalid api/ }))
+    test('folder size.cant', reqApi('calculate_folder_size', { uri: 'for-admins' }, 401))
     test('folder size progress treats ids as literal strings', async () => {
         const id = 'toString'
         await reqApi('get_folder_size_partial', { id }, 404)()
-        await reqApi('get_folder_size', { uri: 'f1/page', id },
+        await reqApi('calculate_folder_size', { uri: 'f1/page', id },
             res => _.isEqual(res, { bytes: 6328, files: 2, folders: 0 }))()
         await reqApi('get_folder_size_partial', { id }, 404)()
-        await reqApi('get_folder_size', { uri: 'f1/page', id: [id] }, { status: 400, re: /bad id/ })()
+        await reqApi('calculate_folder_size', { uri: 'f1/page', id: [id] }, { status: 400, re: /bad id/ })()
     })
 
     test('folder size progress uses the calculation ID until completion', async () => {
@@ -1328,11 +1332,11 @@ describe('basics', () => {
             await reqApi('set_config', { values: { server_code: script } }, 200, adminReq)()
             assert.ok(await waitFor(() => reqApi('_folder_progress_gate', {}, 200, adminReq)()
                 .then(() => true, () => false), { interval: 50, timeout: 3000 }))
-            calculation = reqApi('get_folder_size', { uri: '/f1/page/', id }, 200, { jar: {} })()
+            calculation = reqApi('calculate_folder_size', { uri: '/f1/page/', id }, 200, { jar: {} })()
             void calculation.catch(() => {})
             assert.ok(await waitFor(() => reqApi('get_folder_size_partial', { id }, 200, { jar: {} })()
                 .then(() => true, () => false), { interval: 50, timeout: 2000 }))
-            await reqApi('get_folder_size', { uri: '/f1/page/', id }, 409, { jar: {} })()
+            await reqApi('calculate_folder_size', { uri: '/f1/page/', id }, 409, { jar: {} })()
         }
         finally {
             await reqApi('_folder_progress_gate', { done: true }, 200, adminReq)().catch(() => {})
@@ -3479,7 +3483,7 @@ describe('after-login', () => {
             await reqApi('get_file_details', { uris: [percentUri] }, res => !!res?.details?.[0]?.upload)()
             await reqApi('comment', { uri: percentUri, comment }, 200)()
             await reqApi('get_file_list', { uri: UPLOAD_ROOT }, res => _.find(res?.list, { n: percentName })?.comment === comment)()
-            await reqApi('get_folder_size', { uri: percentUri }, 405)()
+            await reqApi('calculate_folder_size', { uri: percentUri }, 405)()
         }
         finally {
             await req(percentUri, 200, { method: 'delete' })().catch(() => {})
@@ -5047,7 +5051,7 @@ describe('admin', () => {
         try {
             await mkdir(join(root, 'dir'))
             await symlink('..', join(root, 'dir/loop'))
-            await reqApi('get_folder_size', {
+            await reqApi('calculate_folder_size', {
                 uri: UPLOAD_ROOT + basename(root),
                 id: randomId(6),
             }, res => res?.folders === 2 && res?.files === 0, { auth, jar: {}, timeout: 1000 })()
