@@ -10,7 +10,7 @@ import { ApiError, ApiHandlers } from './apiMiddleware'
 import { dirname, join, resolve } from 'path'
 import {
     enforceFinal, enforceStarting, hasFinalSlash, isDirectory, isValidFileName, isWindowsDrive, makeMatcher, pathDecode, pathEncode, PERM_KEYS,
-    VFS_STORED_KEYS, statWithTimeout, VfsNodeAdminSend, normalizeVfsPath
+    VFS_STORED_KEYS, statWithTimeout, VfsNodeAdminSend, normalizeVfsPath, apiAssertTypes
 } from './misc'
 import {
     IS_WINDOWS, HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_SERVER_ERROR, HTTP_CONFLICT, HTTP_NOT_ACCEPTABLE,
@@ -248,6 +248,9 @@ export default {
     },
 
     async windows_integration({ parent }) {
+        apiAssertTypes({ string: { parent } })
+        // keep the VFS path out of PowerShell syntax and Explorer's placeholder expansion
+        const encodedParent = Buffer.from(parent, 'utf8').toString('base64')
         const status = await getServerStatus(true)
         const useHttp = status.http.listening
         const h = useHttp ? status.http : status.https // prefer http on localhost
@@ -258,7 +261,7 @@ export default {
             await reg('add', WINDOWS_REG_KEY.replace('*', k) + '\\command', '/ve', '/f', '/d', `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -Command "
             [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12;
             $wsh = New-Object -ComObject Wscript.Shell;
-            $j = @{parent=@'\n${parent}\n'@; source=@'\n%1\n'@} | ConvertTo-Json -Compress
+            $j = @{parent=[System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encodedParent}')); source=@'\n%1\n'@} | ConvertTo-Json -Compress
             $j = [System.Text.Encoding]::UTF8.GetBytes($j);
             ${useHttp ? '' : '[System.Net.ServicePointManager]::ServerCertificateValidationCallback = {$true}'}  
             try {
