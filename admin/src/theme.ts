@@ -43,7 +43,8 @@ export function useMyTheme() {
             MuiTextField: {
                 defaultProps: { variant: 'filled' },
                 styleOverrides: lightMode || {
-                    root: { '& label.Mui-focused': { color: '#ccc' } } // our primary.main is too dark for mui's dark theme, and when input element is :-webkit-autofill it will make not enough contrast
+                    // select labels can be divs, and primary.main is too dark for focused text
+                    root: { '& .MuiInputLabel-root.Mui-focused:not(.Mui-error)': { color: '#ccc' } }
                 }
             },
             MuiButton: {
