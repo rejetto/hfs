@@ -947,7 +947,7 @@
         "trust": "bizalom",
         "Try {HIGHER_PORT}": "Próbálja ki a {HIGHER_PORT}",
         "Try port-forwarding on your router": "Próbálja ki a port-továbbítást az útválasztón",
-        "usage_stats_disable_warning": "Bármikor leállíthatja: a kikapcsolással a jelentése törlődik a szerverünkről.",
+        "usage_stats_disable_warning": "A megosztást bármikor leállíthatja. Töröljük a jelentését a szerverünkről, és a következő frissítéstől már nem számít bele a nyilvános statisztikákba.",
         "ua": "ua",
         "Unauthorized: authentication is required and was either not provided or failed": "Jogosulatlan: hitelesítés szükséges, és vagy nem biztosították, vagy meghiúsult",
         "Unavailable For Legal Reasons: the resource is unavailable due to legal restrictions": "Jogi okokból nem érhető el: az erőforrás jogi korlátozások miatt nem érhető el",

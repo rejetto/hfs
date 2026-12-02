@@ -947,7 +947,7 @@
         "trust": "güven",
         "Try {HIGHER_PORT}": "{HIGHER_PORT}'ı deneyin",
         "Try port-forwarding on your router": "Yönlendiricinizde bağlantı noktası iletmeyi deneyin",
-        "usage_stats_disable_warning": "İstediğiniz zaman bırakabilirsiniz: bunu kapatmak raporunuzu sunucumuzdan siler.",
+        "usage_stats_disable_warning": "Paylaşımı istediğiniz zaman durdurabilirsiniz. Raporunuzu sunucumuzdan sileriz ve bir sonraki güncellemeden itibaren raporunuz herkese açık istatistiklere dahil edilmez.",
         "ua": "sen",
         "Unauthorized: authentication is required and was either not provided or failed": "Yetkisiz: kimlik doğrulama gerekli ve sağlanmadı veya başarısız oldu",
         "Unavailable For Legal Reasons: the resource is unavailable due to legal restrictions": "Yasal Sebeplerden Dolayı Kullanılamıyor: Kaynak, yasal kısıtlamalar nedeniyle kullanılamıyor",

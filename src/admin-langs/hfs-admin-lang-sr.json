@@ -947,7 +947,7 @@
         "trust": "поверење",
         "Try {HIGHER_PORT}": "Покушајте {HIGHER_PORT}",
         "Try port-forwarding on your router": "Покушајте са прослеђивањем портова на рутеру",
-        "usage_stats_disable_warning": "Можете престати у било ком тренутку: искључивањем се ваш извештај брише са нашег сервера.",
+        "usage_stats_disable_warning": "Можете да престанете са дељењем у било ком тренутку. Избрисаћемо ваш извештај са нашег сервера, а од следећег ажурирања он се више неће рачунати у јавној статистици.",
         "ua": "уа",
         "Unauthorized: authentication is required and was either not provided or failed": "Неовлашћено: потребна је аутентификација и или није обезбеђена или није успела",
         "Unavailable For Legal Reasons: the resource is unavailable due to legal restrictions": "Недоступан из правних разлога: ресурс је недоступан због законских ограничења",

@@ -947,7 +947,7 @@
         "trust": "trust",
         "Try {HIGHER_PORT}": "Try {HIGHER_PORT}",
         "Try port-forwarding on your router": "Try port-forwarding on your router",
-        "usage_stats_disable_warning": "You can stop at any time: turning this off deletes your report from our server.",
+        "usage_stats_disable_warning": "You can stop sharing at any time. We'll delete your report from our server, and it won't count toward the public totals after the next update.",
         "ua": "ua",
         "Unauthorized: authentication is required and was either not provided or failed": "Unauthorized: authentication is required and was either not provided or failed",
         "Unavailable For Legal Reasons: the resource is unavailable due to legal restrictions": "Unavailable For Legal Reasons: the resource is unavailable due to legal restrictions",

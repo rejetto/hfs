@@ -947,7 +947,7 @@
         "trust": "доверие",
         "Try {HIGHER_PORT}": "Опитайте {HIGHER_PORT}",
         "Try port-forwarding on your router": "Опитайте пренасочване на портове на вашия рутер",
-        "usage_stats_disable_warning": "Можете да спрете по всяко време: изключването изтрива вашия отчет от нашия сървър.",
+        "usage_stats_disable_warning": "Можете да спрете споделянето по всяко време. Ще изтрием отчета ви от нашия сървър и от следващото обновяване той вече няма да се отчита в публичната статистика.",
         "ua": "ua",
         "Unauthorized: authentication is required and was either not provided or failed": "Неупълномощено: изисква се удостоверяване и или не е предоставено, или е неуспешно",
         "Unavailable For Legal Reasons: the resource is unavailable due to legal restrictions": "Недостъпен поради законови причини: ресурсът не е достъпен поради законови ограничения",

@@ -947,7 +947,7 @@
         "trust": "Vertrauen",
         "Try {HIGHER_PORT}": "Versuchen Sie es mit {HIGHER_PORT}",
         "Try port-forwarding on your router": "Versuchen Sie es mit der Portweiterleitung auf Ihrem Router",
-        "usage_stats_disable_warning": "Sie können jederzeit aufhören: Wenn Sie dies deaktivieren, wird Ihr Bericht von unserem Server gelöscht.",
+        "usage_stats_disable_warning": "Sie können die Freigabe jederzeit beenden. Wir löschen Ihren Bericht von unserem Server. Ab der nächsten Aktualisierung fließt er nicht mehr in die öffentliche Statistik ein.",
         "ua": "ua",
         "Unauthorized: authentication is required and was either not provided or failed": "Nicht autorisiert: Eine Authentifizierung ist erforderlich und wurde entweder nicht bereitgestellt oder ist fehlgeschlagen",
         "Unavailable For Legal Reasons: the resource is unavailable due to legal restrictions": "Aus rechtlichen Gründen nicht verfügbar: Die Ressource ist aufgrund rechtlicher Einschränkungen nicht verfügbar",

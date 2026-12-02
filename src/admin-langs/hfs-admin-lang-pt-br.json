@@ -947,7 +947,7 @@
         "trust": "confiar",
         "Try {HIGHER_PORT}": "Experimente {HIGHER_PORT}",
         "Try port-forwarding on your router": "Experimente o encaminhamento de porta no seu roteador",
-        "usage_stats_disable_warning": "Você pode parar a qualquer momento: ao desativar, seu relatório é excluído do nosso servidor.",
+        "usage_stats_disable_warning": "Você pode parar de compartilhar a qualquer momento. Vamos excluir seu relatório do nosso servidor, e ele deixará de contar nas estatísticas públicas a partir da próxima atualização.",
         "ua": "você",
         "Unauthorized: authentication is required and was either not provided or failed": "Não autorizado: a autenticação é necessária e não foi fornecida ou falhou",
         "Unavailable For Legal Reasons: the resource is unavailable due to legal restrictions": "Indisponível por motivos legais: o recurso está indisponível devido a restrições legais",

@@ -947,7 +947,7 @@
         "trust": "εμπιστοσύνη",
         "Try {HIGHER_PORT}": "Δοκιμάστε {HIGHER_PORT}",
         "Try port-forwarding on your router": "Δοκιμάστε το port-forwarding στο δρομολογητή σας",
-        "usage_stats_disable_warning": "Μπορείτε να σταματήσετε οποιαδήποτε στιγμή: η απενεργοποίηση διαγράφει την αναφορά σας από τον διακομιστή μας.",
+        "usage_stats_disable_warning": "Μπορείτε να σταματήσετε την κοινοποίηση ανά πάσα στιγμή. Θα διαγράψουμε την αναφορά σας από τον διακομιστή μας και από την επόμενη ενημέρωση δεν θα προσμετράται στα δημόσια στατιστικά.",
         "ua": "ua",
         "Unauthorized: authentication is required and was either not provided or failed": "Μη εξουσιοδοτημένο: απαιτείται έλεγχος ταυτότητας και είτε δεν παρασχέθηκε είτε απέτυχε",
         "Unavailable For Legal Reasons: the resource is unavailable due to legal restrictions": "Μη διαθέσιμο για νομικούς λόγους: ο πόρος δεν είναι διαθέσιμος λόγω νομικών περιορισμών",

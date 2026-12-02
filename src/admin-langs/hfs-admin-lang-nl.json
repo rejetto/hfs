@@ -947,7 +947,7 @@
         "trust": "vertrouwen",
         "Try {HIGHER_PORT}": "Probeer {HIGHER_PORT}",
         "Try port-forwarding on your router": "Probeer port forwarding op je router",
-        "usage_stats_disable_warning": "U kunt op elk moment stoppen: als u dit uitschakelt, wordt uw rapport van onze server verwijderd.",
+        "usage_stats_disable_warning": "U kunt op elk moment stoppen met delen. We verwijderen uw rapport van onze server. Vanaf de volgende update telt het niet meer mee in de openbare statistieken.",
         "ua": "uu",
         "Unauthorized: authentication is required and was either not provided or failed": "Ongeautoriseerd: authenticatie is vereist en is niet verstrekt of mislukt",
         "Unavailable For Legal Reasons: the resource is unavailable due to legal restrictions": "Niet beschikbaar om juridische redenen: de bron is niet beschikbaar vanwege wettelijke beperkingen",

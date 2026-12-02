@@ -947,7 +947,7 @@
         "trust": "信頼",
         "Try {HIGHER_PORT}": "{HIGHER_PORT} を試してください",
         "Try port-forwarding on your router": "ルーターでポート転送を試してください",
-        "usage_stats_disable_warning": "いつでもやめられます。オフにすると、あなたのレポートは当サーバーから削除されます。",
+        "usage_stats_disable_warning": "共有はいつでも停止できます。停止すると、レポートはサーバーから削除され、次回の更新から公開統計に含まれなくなります。",
         "ua": "ああ",
         "Unauthorized: authentication is required and was either not provided or failed": "未承認: 認証が必要ですが、認証が提供されていないか、失敗しました。",
         "Unavailable For Legal Reasons: the resource is unavailable due to legal restrictions": "法的理由により利用できません: 法的制限によりリソースが利用できません",

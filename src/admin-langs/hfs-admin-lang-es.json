@@ -947,7 +947,7 @@
         "trust": "confianza",
         "Try {HIGHER_PORT}": "Pruebe {HIGHER_PORT}",
         "Try port-forwarding on your router": "Pruebe el reenvío de puertos en su enrutador",
-        "usage_stats_disable_warning": "Puede dejar de participar en cualquier momento: al desactivarlo se elimina su informe de nuestro servidor.",
+        "usage_stats_disable_warning": "Puede dejar de compartir estos datos en cualquier momento. Eliminaremos su informe de nuestro servidor y dejará de contar en las estadísticas públicas a partir de la próxima actualización.",
         "ua": "ua",
         "Unauthorized: authentication is required and was either not provided or failed": "No autorizado: se requiere autenticación y no se proporcionó o falló",
         "Unavailable For Legal Reasons: the resource is unavailable due to legal restrictions": "No disponible por motivos legales: el recurso no está disponible debido a restricciones legales",

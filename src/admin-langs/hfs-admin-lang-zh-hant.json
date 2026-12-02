@@ -947,7 +947,7 @@
         "trust": "信任",
         "Try {HIGHER_PORT}": "嘗試 {HIGHER_PORT}",
         "Try port-forwarding on your router": "請嘗試在路由器上進行連接埠轉發",
-        "usage_stats_disable_warning": "你可以隨時停止：關閉此選項會從我們的伺服器刪除你的報告。",
+        "usage_stats_disable_warning": "你可以隨時停止分享。我們會從伺服器刪除你的報告，從下次更新起，公開統計將不再計入這份報告。",
         "ua": "ua",
         "Unauthorized: authentication is required and was either not provided or failed": "未授權：需要認證，但未提供或認證失敗",
         "Unavailable For Legal Reasons: the resource is unavailable due to legal restrictions": "因法律原因無法使用：由於法律限制，資源無法使用",
