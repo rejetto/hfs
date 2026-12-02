@@ -947,7 +947,7 @@
         "trust": "يثق",
         "Try {HIGHER_PORT}": "حاول {HIGHER_PORT}",
         "Try port-forwarding on your router": "حاول إعادة توجيه المنفذ على جهاز التوجيه الخاص بك",
-        "usage_stats_disable_warning": "يمكنك التوقف في أي وقت: إيقاف هذا الخيار يحذف تقريرك من خادمنا.",
+        "usage_stats_disable_warning": "يمكنك إيقاف المشاركة في أي وقت. سنحذف تقريرك من خادمنا، ولن يُحتسب في الإحصاءات العامة بدءًا من التحديث التالي.",
         "ua": "تعميم الوصول إلى الخدمات",
         "Unauthorized: authentication is required and was either not provided or failed": "غير مصرح به: المصادقة مطلوبة ولم يتم تقديمها أو فشلت",
         "Unavailable For Legal Reasons: the resource is unavailable due to legal restrictions": "غير متاح لأسباب قانونية: المورد غير متاح بسبب قيود قانونية",

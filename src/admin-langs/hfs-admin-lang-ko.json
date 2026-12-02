@@ -947,7 +947,7 @@
         "trust": "신뢰하다",
         "Try {HIGHER_PORT}": "{HIGHER_PORT}을 사용해 보세요.",
         "Try port-forwarding on your router": "라우터에서 포트 전달을 시도해보세요",
-        "usage_stats_disable_warning": "언제든지 중단할 수 있습니다. 끄면 보고서가 서버에서 삭제됩니다.",
+        "usage_stats_disable_warning": "공유는 언제든지 중단할 수 있습니다. 공유를 중단하면 서버에서 보고서를 삭제하며, 다음 업데이트부터 공개 통계에 포함되지 않습니다.",
         "ua": "우아",
         "Unauthorized: authentication is required and was either not provided or failed": "승인되지 않음: 인증이 필요하지만 제공되지 않았거나 실패했습니다.",
         "Unavailable For Legal Reasons: the resource is unavailable due to legal restrictions": "법적인 이유로 사용할 수 없음: 법적 제한으로 인해 리소스를 사용할 수 없습니다.",

@@ -947,7 +947,7 @@
         "trust": "încredere",
         "Try {HIGHER_PORT}": "Încercați {HIGHER_PORT}",
         "Try port-forwarding on your router": "Încercați redirecționarea portului pe router",
-        "usage_stats_disable_warning": "Poți renunța oricând: dezactivarea șterge raportul tău de pe serverul nostru.",
+        "usage_stats_disable_warning": "Poți opri oricând partajarea. Vom șterge raportul tău de pe serverul nostru, iar de la următoarea actualizare nu va mai fi luat în calcul în statisticile publice.",
         "ua": "ua",
         "Unauthorized: authentication is required and was either not provided or failed": "Neautorizat: autentificarea este necesară și fie nu a fost furnizată, fie a eșuat",
         "Unavailable For Legal Reasons: the resource is unavailable due to legal restrictions": "Indisponibilă din motive legale: resursa este indisponibilă din cauza restricțiilor legale",

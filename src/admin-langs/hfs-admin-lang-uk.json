@@ -947,7 +947,7 @@
         "trust": "довіра",
         "Try {HIGHER_PORT}": "Спробуйте {HIGHER_PORT}",
         "Try port-forwarding on your router": "Спробуйте переадресацію портів на маршрутизаторі",
-        "usage_stats_disable_warning": "Ви можете припинити будь-коли: після вимкнення ваш звіт буде видалено з нашого сервера.",
+        "usage_stats_disable_warning": "Ви можете припинити поширення даних у будь-який момент. Ми видалимо ваш звіт із нашого сервера, і з наступного оновлення він більше не враховуватиметься в публічній статистиці.",
         "ua": "ua",
         "Unauthorized: authentication is required and was either not provided or failed": "Неавторизовано: потрібна автентифікація, яка не була надана або не вдалася",
         "Unavailable For Legal Reasons: the resource is unavailable due to legal restrictions": "Недоступний з юридичних причин: ресурс недоступний через юридичні обмеження",

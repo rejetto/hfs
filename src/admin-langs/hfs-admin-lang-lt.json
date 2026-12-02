@@ -947,7 +947,7 @@
         "trust": "pasitikėti",
         "Try {HIGHER_PORT}": "Išbandykite {HIGHER_PORT}",
         "Try port-forwarding on your router": "Pabandykite maršruto parinktuvo prievado persiuntimą",
-        "usage_stats_disable_warning": "Galite nutraukti bet kada: tai išjungus, jūsų ataskaita ištrinama iš mūsų serverio.",
+        "usage_stats_disable_warning": "Bendrinimą galite bet kada sustabdyti. Ištrinsime jūsų ataskaitą iš savo serverio, o nuo kito atnaujinimo ji nebebus įtraukiama į viešą statistiką.",
         "ua": "ua",
         "Unauthorized: authentication is required and was either not provided or failed": "Neteisėta: reikalingas autentifikavimas ir jis nebuvo pateiktas arba nepavyko",
         "Unavailable For Legal Reasons: the resource is unavailable due to legal restrictions": "Nepasiekiamas dėl teisinių priežasčių: išteklius nepasiekiamas dėl teisinių apribojimų",

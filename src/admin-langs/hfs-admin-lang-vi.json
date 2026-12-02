@@ -947,7 +947,7 @@
         "trust": "lòng tin",
         "Try {HIGHER_PORT}": "Hãy thử {HIGHER_PORT}",
         "Try port-forwarding on your router": "Hãy thử chuyển tiếp cổng trên bộ định tuyến của bạn",
-        "usage_stats_disable_warning": "Bạn có thể dừng bất cứ lúc nào: tắt tùy chọn này sẽ xóa báo cáo của bạn khỏi máy chủ của chúng tôi.",
+        "usage_stats_disable_warning": "Bạn có thể ngừng chia sẻ bất cứ lúc nào. Chúng tôi sẽ xóa báo cáo của bạn khỏi máy chủ và báo cáo đó sẽ không còn được tính vào số liệu thống kê công khai kể từ lần cập nhật tiếp theo.",
         "ua": "ua",
         "Unauthorized: authentication is required and was either not provided or failed": "Trái phép: yêu cầu xác thực và không được cung cấp hoặc không thành công",
         "Unavailable For Legal Reasons: the resource is unavailable due to legal restrictions": "Không có sẵn vì lý do pháp lý: tài nguyên không có sẵn do các hạn chế về mặt pháp lý",
