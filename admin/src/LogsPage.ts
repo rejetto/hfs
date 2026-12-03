@@ -220,6 +220,7 @@ export function LogFile({ file, footerSide, hidden, initialRows, limit=DEFAULT_M
                 : list.filter(x => !x.uri.startsWith(API_URL)),
         [list, showApi, filter])
     const isConsole = file === 'console'
+    const separateRequestCounts = useBreakpoint('sm')
     return hidden ? null : h(DataTable, {
         persist: 'log_' + file,
         error,
@@ -295,12 +296,30 @@ export function LogFile({ file, footerSide, hidden, initialRows, limit=DEFAULT_M
             tsColumn,
             ipColumn,
             isIps && {
+                // existing filter presets use 'served' for the total request count
                 field: 'served',
                 headerName: t`Requests`,
+                hideUnder: separateRequestCounts,
+                hiddenInDetails: separateRequestCounts,
                 width: 85,
                 sx: { whiteSpace: 'pre-line' },
-                valueGetter: (v, row) => v === undefined ? undefined : v + row.failed, // is this heavy with many records?
-                renderCell: ({ row, value }) => value >= 0 && `✅ ${row.served}\n 🚫 ${row.failed}`,
+                valueGetter: (v, row) => v === undefined ? undefined : v + row.failed,
+                renderCell: ({ row, value }) => value >= 0 && `✅ ${row.served}\n🚫 ${row.failed}`,
+            },
+            isIps && {
+                field: 'successful',
+                headerName: t`Served`,
+                hideUnder: !separateRequestCounts,
+                hiddenInDetails: !separateRequestCounts,
+                width: 85,
+                valueGetter: (_v, row) => row.served,
+            },
+            isIps && {
+                field: 'failed',
+                headerName: t`Failed`,
+                hideUnder: !separateRequestCounts,
+                hiddenInDetails: !separateRequestCounts,
+                width: 85,
             },
             {
                 headerName: t`Country`,
