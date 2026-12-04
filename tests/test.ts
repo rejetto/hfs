@@ -2949,6 +2949,26 @@ describe('sessions', () => {
             await reqApi('del_account', { username: user }, 200, adminReq)().catch(() => {})
         }
     })
+    test('login API rejects accounts that cannot log in', async () => {
+        const adminReq = { auth, jar: {} }
+        for (const changes of [{ disabled: true }, { expire: new Date(0).toISOString() }, { allow_net: '192.0.2.1' }]) {
+            const user = `rejected-login-${randomId(6)}`.toLowerCase()
+            const pass = randomId(12)
+            try {
+                await reqApi('add_account', { username: user, password: pass }, 200, adminReq)()
+                await reqApi('login', { username: user, password: pass }, res => res.username === user, { jar: {} })()
+                await reqApi('set_account', { username: user, changes }, 200, adminReq)()
+                // the answer must not tell whether the password was right
+                const answers: string[] = []
+                for (const attempt of [pass, pass + 'x'])
+                    await reqApi('login', { username: user, password: attempt }, { status: 401, cb: data => { answers.push(String(data)) } }, { jar: {} })()
+                assert.equal(answers[0], answers[1])
+            }
+            finally {
+                await reqApi('del_account', { username: user }, 200, adminReq)().catch(() => {})
+            }
+        }
+    })
     test('of_disabled.cantLogin', () => login('of_disabled').then(() => { throw "in" }, () => {}))
     test('rejected HTTP credentials leave a fresh anonymous session', async () => {
         const adminReq = { auth, jar: {} }

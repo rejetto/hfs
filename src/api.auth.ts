@@ -49,6 +49,21 @@ export const authApis = {
             return new ApiError(HTTP_BAD_REQUEST)
         if (!ctx.session)
             return new ApiError(HTTP_SERVER_ERROR)
+        // same checks of loginSrp1, or we'd report as successful a login that the next request rejects.
+        // Done before verifying the password, so that the answer doesn't tell if it was right, and plugins don't see a successful attempt.
+        apiAssertTypes({ string: { username } })
+        const known = getAccount(username)
+        if (known && (!accountCanLogin(known) || failAllowNet(ctx, known))) {
+            // same events of any other failed attempt, so that plugins can apply their delays and limits
+            try {
+                if (!(await events.emitAsync('attemptingLogin', { ctx, username, via: 'api' }))?.isDefaultPrevented())
+                    events.emit('failedLogin', { ctx, username, via: 'api' })
+            }
+            finally {
+                events.emit('loginAttemptFinished', { ctx, username, via: 'api', success: false })
+            }
+            return new ApiError(HTTP_UNAUTHORIZED, accountIsDisabled(known) ? 'Account disabled' : undefined)
+        }
         try {
             const account = await clearTextLogin(ctx, username, password, 'api')
             if (!account)
