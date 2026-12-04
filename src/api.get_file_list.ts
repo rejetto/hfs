@@ -6,7 +6,7 @@ import {
 } from './vfs'
 import { ApiError, ApiHandler } from './apiMiddleware'
 import { mapPlugins } from './plugins'
-import { apiAssertTypes, asyncGeneratorToArray, callAsPromise, WHO_NO_ONE } from './misc'
+import { apiAssertTypes, asyncGeneratorToArray, callAsPromise, textFinder, WHO_NO_ONE } from './misc'
 import { pattern2filter } from './searchPattern'
 import { HTTP_METHOD_NOT_ALLOWED, HTTP_NOT_FOUND } from './const'
 import Koa from 'koa'
@@ -39,9 +39,9 @@ export function paramsToFilter({ search, wild, searchComment, fileMask }: any) {
     const budget = { remaining: 100 }
     return {
         depth: search || searchComment ? Infinity : 0,
-        filterName: search > '' && (wild === 'no' ? (s: string) => s.toLocaleLowerCase().includes(search) : pattern2filter(search, budget)),
+        filterName: search > '' && (wild === 'no' ? textFinder(search) : pattern2filter(search, budget)),
         fileMask: fileMask > '' && pattern2filter(fileMask, budget),
-        filterComment: searchComment > '' && (wild === 'no' ? (s: string) => s.toLocaleLowerCase().includes(searchComment) : pattern2filter(searchComment, budget))
+        filterComment: searchComment > '' && (wild === 'no' ? textFinder(searchComment) : pattern2filter(searchComment, budget))
     }
 }
 

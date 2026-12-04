@@ -559,6 +559,20 @@ export function replace(s: string, symbols: Dict<string | Callback<string, strin
     return s
 }
 
+// case-insensitive search of a plain text
+export function textFinder(term: string) {
+    /* Lowercase alone is not enough, because some letters have more than one lowercase form but a single uppercase one.
+       E.g. the Greek sigma "Σ" is written "ς" at the end of a word and "σ" elsewhere, so "ΟΣ".toLowerCase() is "ος"
+       while "ΟΣΑ".toLowerCase() is "οσα", and the first would not be found inside the second. Uppercase makes them equal.
+       Uppercase alone is not enough either: the German "ß" becomes "SS", but its rare capital form "ẞ" stays as it is,
+       so we first go lowercase, where both are "ß".
+       As a side effect, letters sharing the same uppercase are considered equal, like the Turkish dotless "ı" and "i":
+       finding a bit more is better than missing a file. */
+    const normalize = (s: string) => s.toLocaleLowerCase().toLocaleUpperCase()
+    term = normalize(term)
+    return (text: string) => normalize(text).includes(term)
+}
+
 export function inCommon<T extends string | unknown[]>(a: T, b: T) {
     let i = 0
     const n = a.length

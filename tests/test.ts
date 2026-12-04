@@ -404,6 +404,20 @@ describe('basics', () => {
     })
     test('search', reqList('f1', { inList:['f2/'], outList:['page'] }, { search:'2' }))
     test('search.no wildcards ignores case', reqList('/', { inList:['cantListPage/'] }, { search:'LISTpage', wild:'no' }))
+    test('search.no wildcards finds letters with multiple forms', async () => {
+        // Greek sigma has 2 lowercase forms (final and not), and German sharp s has a capital form that is not its uppercase
+        const name = 'ΟΣΑ STRAẞE.txt'
+        const path = resolve(__dirname, name)
+        await writeFile(path, '')
+        try {
+            for (const search of ['ΟΣ', 'STRAẞE', 'straße', 'strasse'])
+                await reqList('/cantSearchForMasks/', { inList: [name] }, { search, wild: 'no' })()
+            await reqList('/cantSearchForMasks/', { outList: [name] }, { search: 'ΟΣΣ', wild: 'no' })()
+        }
+        finally {
+            await rm(path, { force: true })
+        }
+    })
     test('search root', reqList('/', { inList:['cantListPage/'], outList:['cantListPage/page/'] }, { search:'page' }))
     test('search.fifo order', async () => {
         // deep search queues subdirectory jobs via makeQ; verify results come in FIFO order.
