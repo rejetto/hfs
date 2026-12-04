@@ -304,7 +304,8 @@ export function DataTable({
             },
             onColumnVisibilityModelChange: (model, details) => {
                 rest.onColumnVisibilityModelChange?.(model, details)
-                const reset = persist && _.isEqual(model, apiRef.current?.store.getSnapshot().columns.initialColumnVisibilityModel)
+                // MUI passes the baseline object itself on reset, while a toggle that happens to produce the same content must not erase the choices made for other widths
+                const reset = persist && model === apiRef.current?.store.getSnapshot().columns.initialColumnVisibilityModel
                 if (reset) { // reset restores the persisted mount state, so discard it to restore automatic visibility
                     setVis({})
                     updateStateObject(state, 'dataTablePersistence', x => {

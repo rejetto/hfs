@@ -72,14 +72,39 @@ test('showing a plugin column on a narrow window keeps the automatic ones for a 
     await page.getByRole('menuitem', { name: 'Manage columns', exact: true }).click()
     await page.getByRole('checkbox', { name: 'Version', exact: true }).click()
     await expect(header('version')).toBeVisible()
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('admin_state') || 'null')?.dataTablePersistence?.onlinePlugins?.columnVisibility)
+    await expect.poll(saved).toEqual({ version: true })
     await page.keyboard.press('Escape')
     await page.setViewportSize({ width: 1280, height: 900 })
     await expect(header('description')).toBeVisible()
     await expect(header('version')).toBeVisible()
-    await page.waitForTimeout(1500) // the state is saved with a delay
     await page.reload()
     await expect(header('description')).toBeVisible()
     await expect(header('version')).toBeVisible()
+    // a choice made on the wide window survives toggles made on the narrow one, even when they end where they started
+    await hide('description')
+    await page.setViewportSize({ width: 500, height: 900 })
+    await expect(header('stargazers_count')).toHaveCount(0) // the table has adapted to the new width
+    await hide('version')
+    await expect.poll(saved).toEqual({ version: false, description: false })
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await expect(header('id')).toBeVisible()
+    await expect(header('description')).toHaveCount(0)
+    // while reset forgets every choice
+    await header('id').focus()
+    await header('id').press('ControlOrMeta+Enter')
+    await page.getByRole('menuitem', { name: 'Manage columns', exact: true }).click()
+    await page.getByRole('button', { name: 'Reset', exact: true }).click()
+    await expect(header('description')).toBeVisible()
+    await expect(header('version')).toHaveCount(0)
+    await expect.poll(saved).toBeUndefined()
+
+    async function hide(field: string) {
+        await header(field).focus()
+        await header(field).press('ControlOrMeta+Enter')
+        await page.getByRole('menuitem', { name: 'Hide column', exact: true }).click()
+        await expect(header(field)).toHaveCount(0)
+    }
 })
 
 test('started installation reveals its row in installed plugins', async ({ page }) => {
