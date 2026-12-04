@@ -221,7 +221,8 @@ export function startServer(srv: typeof httpSrv, { port, host }: StartServer) {
             if (!host && !await testIpV4()) // !host means ipV4+6, and if v4 port alone is busy, we won't be notified of the failure, so we'll first test it on its own
                 throw srv.error
             // from a few tests, this seems enough to support the expect-100 http/1.1 mechanism, at least with curl -T, not used by chrome|firefox anyway
-            srv.on('checkContinue', (req, res) => srv.emit('request', req, res))
+            // remove it first: we are called again on the same server when falling back to another port, and a second listener would handle each request twice
+            srv.off('checkContinue', forwardToRequest).on('checkContinue', forwardToRequest)
             port = await listen(host)
             if (port)
                 console.log(`Serving ${srv.name} on ${renderHost(host || '')} port ${port}`)
@@ -276,6 +277,10 @@ export function startServer(srv: typeof httpSrv, { port, host }: StartServer) {
             }
         })
     }
+}
+
+function forwardToRequest(this: http.Server, req: http.IncomingMessage, res: http.ServerResponse) {
+    this.emit('request', req, res)
 }
 
 export function stopServer(srv?: http.Server) {
