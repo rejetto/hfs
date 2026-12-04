@@ -140,7 +140,9 @@ export const logMw: Koa.Middleware = async (ctx, next) => {
         const length = ctx.state.length ?? ctx.length
         const uri = ctx.state.safeUrl
         const duration = (Number(reqEnd) - Number(reqStart)) / 1000
-        ctx.logExtra(ctx.state.vfsNode && {
+        // HEAD sends no content, and an error (like exceeding max_downloads) sends its page instead of the file
+        const isDownload = ctx.state.vfsNode && ctx.method !== 'HEAD' && ctx.status < 400
+        ctx.logExtra(isDownload && {
             speed: Math.round(length / duration),
             ...ctx.state.includesLastByte && ctx.res.finished && { dl: 1 }
         } || ctx.state.uploadSize !== undefined && {
