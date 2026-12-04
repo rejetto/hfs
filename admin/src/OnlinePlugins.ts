@@ -9,16 +9,17 @@ import { ArrowBack, ArrowForward, Download, RemoveRedEye, Search } from '@mui/ic
 import { StringField } from '@hfs/mui-grid-form'
 import { useDebounce } from 'usehooks-ts'
 import { descriptionField, themeField } from './InstalledPlugins'
-import { state, useSnapState } from './state'
 import { Flex, IconBtn } from './mui'
 import { installPluginFromResult, PLUGIN_ERRORS, renderPluginName } from './plugin'
+
+// a constant, because DataTable recomputes the visibility when this object changes
+const HIDDEN_BY_DEFAULT = { version: false, pushed_at: false, license: false }
 
 export default function OnlinePlugins() {
     const [search, setSearch] = useState('')
     const debouncedSearch = useDebounce(search, 1000)
     // no reconnectGraceSeconds: reload the list on reconnect to include catalog updates missed while disconnected
     const { list, error, initializing, props } = useApiList('get_online_plugins', { text: debouncedSearch })
-    const snap = useSnapState()
     return h(Fragment, {},
         h(StringField, {
             value: search,
@@ -36,8 +37,8 @@ export default function OnlinePlugins() {
             noRows: t`No compatible plugins have been found`,
             fillFlex: true,
             initializing,
-            columnVisibilityModel: snap.onlinePluginsColumns,
-            onColumnVisibilityModelChange: newModel => state.onlinePluginsColumns = newModel,
+            columnVisibilityModel: HIDDEN_BY_DEFAULT,
+            persist: 'onlinePlugins', // DataTable saves only the choices of the user, so the columns hidden by width stay automatic
             columns: [
                 {
                     field: 'id',

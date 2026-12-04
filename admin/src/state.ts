@@ -41,17 +41,12 @@ const INIT = {
     darkTheme: undefined as undefined | boolean,
     dataTablePersistence: {} as any,
     hideRandomPlugin: false,
-    onlinePluginsColumns: {
-        version: false,
-        pushed_at: false,
-        license: false,
-    } as Dict<boolean>
 }
 Object.assign(INIT, JSON.parse(localStorage[STORAGE_KEY]||null))
 export const state = proxy(INIT)
 Object.assign(window, { state })
 
-const SETTINGS_TO_STORE: (keyof typeof state)[] = ['onlinePluginsColumns', 'monitorOnlyFiles', 'monitorWithLog',
+const SETTINGS_TO_STORE: (keyof typeof state)[] = ['monitorOnlyFiles', 'monitorWithLog',
     'customHtmlSection', 'darkTheme', 'dataTablePersistence', 'accountsAsTree', 'hideRandomPlugin']
 const storeSettings = _.debounce(() =>
     localStorage[STORAGE_KEY] = JSON.stringify(_.pick(state, SETTINGS_TO_STORE)), 500, { maxWait: 1000 })

@@ -37,7 +37,7 @@ test('show all plugin columns clears hidden columns and persists across reloads'
     await name.press('ControlOrMeta+Enter')
     await page.getByRole('menuitem', { name: 'Hide column', exact: true }).click()
     await expect(name).toHaveCount(0)
-    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('admin_state') || 'null')?.onlinePluginsColumns?.id)).toBe(false)
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('admin_state') || 'null')?.dataTablePersistence?.onlinePlugins?.columnVisibility?.id)).toBe(false)
     await page.reload()
     await expect(page.locator('[role=columnheader][data-field=description]')).toBeVisible()
     await expect(name).toHaveCount(0)
@@ -49,9 +49,37 @@ test('show all plugin columns clears hidden columns and persists across reloads'
     await page.getByRole('menuitem', { name: 'Manage columns', exact: true }).click()
     await page.getByRole('checkbox', { name: 'Show/Hide All', exact: true }).click()
     await expect(version).toBeVisible()
-    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('admin_state') || 'null')?.onlinePluginsColumns)).toEqual({})
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('admin_state') || 'null')?.dataTablePersistence?.onlinePlugins?.columnVisibility))
+        .toEqual({ id: true, version: true, pushed_at: true, license: true, isTheme: true }) // those hidden by the user, by default, or for the width
     await page.reload()
     await expect(version).toBeVisible()
+})
+
+test('showing a plugin column on a narrow window keeps the automatic ones for a wide window', async ({ page }) => {
+    await page.setViewportSize({ width: 500, height: 900 })
+    await page.route('**/~/api/**', route => {
+        const cmd = route.request().url().split('/').pop()?.split('?')[0]
+        const messages = cmd === 'get_online_plugins' ? [['+', { id: 'test-plugin', version: 1, description: 'Example', license: 'MIT', pushed_at: '2026-09-10', stargazers_count: 1 }], ['ready']] : []
+        return route.fulfill({ contentType: 'text/event-stream', body: 'data: ' + JSON.stringify(messages) + '\n\ndata:\n\n' })
+    })
+    await page.goto(url)
+    const header = (field: string) => page.locator(`[role=columnheader][data-field=${field}]`)
+    await expect(page.locator('[role=gridcell][data-field=id]').filter({ hasText: 'test-plugin' })).toBeVisible()
+    await expect(header('description')).toHaveCount(0) // no room for it
+    // use the header keyboard shortcut so autosizing cannot move the hover-only menu button
+    await header('id').focus()
+    await header('id').press('ControlOrMeta+Enter')
+    await page.getByRole('menuitem', { name: 'Manage columns', exact: true }).click()
+    await page.getByRole('checkbox', { name: 'Version', exact: true }).click()
+    await expect(header('version')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await expect(header('description')).toBeVisible()
+    await expect(header('version')).toBeVisible()
+    await page.waitForTimeout(1500) // the state is saved with a delay
+    await page.reload()
+    await expect(header('description')).toBeVisible()
+    await expect(header('version')).toBeVisible()
 })
 
 test('started installation reveals its row in installed plugins', async ({ page }) => {
