@@ -229,9 +229,12 @@ export const prepareState: Koa.Middleware = async (ctx, next) => {
         const b64 = allowAuthorizationHeader.get() && ctx.get('authorization')?.split(' ')[1]
         if (!b64) return
         try {
-            const [u, p] = atob(b64).split(':')
+            const raw = Buffer.from(b64, 'base64') // atob can only be used for latin1
+            // clients send utf8 nowadays, but older ones use latin1, which is what we used to accept
+            const decoded = try_(() => new TextDecoder('utf-8', { fatal: true }).decode(raw), () => raw.toString('latin1'))
+            const [u, p] = splitAt(':', decoded) // only the first colon is a separator, as the password can contain it
             if (!u || u === s?.username) return // providing credentials, but not needed
-            return clearTextLogin(ctx, u, p||'', 'header')
+            return clearTextLogin(ctx, u, p, 'header')
         }
         catch {}
     }

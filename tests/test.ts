@@ -248,6 +248,22 @@ describe('basics', () => {
             'x-hfs-anti-csrf': '1',
             host: 'proxy.example',
         } }))
+    test('basic authentication accepts colons and non-ascii in the password', async () => {
+        const adminReq = { auth, jar: {} }
+        const user = `basic-auth-${randomId(6)}`.toLowerCase()
+        const pass = 'pa:ss:è'
+        try {
+            await reqApi('add_account', { username: user, password: pass }, 200, adminReq)()
+            for (const encoding of ['utf8', 'latin1'] as const)
+                await reqApi('refresh_session', {}, res => res?.username === user, { jar: {}, headers: {
+                    'x-hfs-anti-csrf': '1',
+                    authorization: 'Basic ' + Buffer.from(`${user}:${pass}`, encoding).toString('base64'),
+                } })()
+        }
+        finally {
+            await reqApi('del_account', { username: user }, 200, adminReq)().catch(() => {})
+        }
+    })
     test('blocked IP is rejected before credential side effects', async () => {
         const adminReq = { auth, jar: {} }
         const user = `blocked-login-${randomId(6)}`.toLowerCase()
