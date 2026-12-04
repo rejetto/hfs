@@ -65,3 +65,28 @@ test('reconnecting the live stream keeps previously loaded file history', async 
     await expect(page.getByRole('gridcell').filter({ hasText: '/live.txt' })).toHaveCount(1)
     await expect(history).toHaveCount(1)
 })
+
+test('hiding a column leaves the others free to follow the window width', async ({ page }) => {
+    test.skip(!process.env.ADMIN_LOGS_URL, 'requires the Admin Vite server')
+    await page.setViewportSize({ width: 500, height: 900 })
+    await page.addInitScript(() => Object.assign(window, { HFS: { session: { username: 'admin', isAdmin: true } } }))
+    await page.route('**/~/api/**', route => route.fulfill({ json: { username: 'admin', isAdmin: true } }))
+    await page.route('**/~/api/get_log_info', route => route.fulfill({ json: { current: {}, rotated: {} } }))
+    await page.route(/\/~\/api\/get_log\?/, route => route.fulfill({ contentType: 'text/event-stream',
+        body: `data: ${JSON.stringify([['+', { ts: Date.now(), k: 'warn', msg: 'hello' }], ['ready']])}\n\ndata:\n\n` }))
+    await page.goto(url.replace(/#.*/, '') + '#/logs/console')
+    const header = (field: string) => page.locator(`[role=columnheader][data-field=${field}]`)
+    await expect(page.getByRole('gridcell').filter({ hasText: 'hello' })).toBeVisible()
+    await expect(header('k')).toHaveCount(0) // no room for the level on a narrow window
+    // use the header keyboard shortcut so autosizing cannot move the hover-only menu button
+    await header('ts').focus()
+    await header('ts').press('ControlOrMeta+Enter')
+    await page.getByRole('menuitem', { name: 'Hide column', exact: true }).click()
+    await expect(header('ts')).toHaveCount(0)
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await expect(header('k')).toBeVisible()
+    await expect(header('ts')).toHaveCount(0) // the choice of the user survives
+    await page.setViewportSize({ width: 500, height: 900 })
+    await expect(header('k')).toHaveCount(0)
+    await expect(header('ts')).toHaveCount(0)
+})

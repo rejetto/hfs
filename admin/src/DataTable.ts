@@ -1,7 +1,7 @@
 import { DataGrid, DataGridProps, getGridStringOperators, GridColDef, GridFilterForm, GridFilterItem, GridFilterModel,
     GridFooter, GridFooterContainer, gridClasses, GridLogicOperator, GridPanelContent, GridPanelFooter, GridPanelWrapper,
     GridApi, GridValidRowModel, useGridApiContext, useGridApiRef, GridRenderCellParams, QuickFilter, QuickFilterControl,
-    useGridRootProps } from '@mui/x-data-grid'
+    useGridRootProps, GridColumnVisibilityModel } from '@mui/x-data-grid'
 import { GridColumnHeaderFilterIconButton, type ColumnHeaderFilterIconButtonProps } from '@mui/x-data-grid/components'
 import { Alert, Box, BoxProps, Chip, LinearProgress, useTheme } from '@mui/material'
 import type { Breakpoint } from '@mui/material/styles'
@@ -302,9 +302,9 @@ export function DataTable({
                     }
                 })
             },
-            onColumnVisibilityModelChange: (vis, details) => {
-                rest.onColumnVisibilityModelChange?.(vis, details)
-                const reset = persist && _.isEqual(vis, apiRef.current?.store.getSnapshot().columns.initialColumnVisibilityModel)
+            onColumnVisibilityModelChange: (model, details) => {
+                rest.onColumnVisibilityModelChange?.(model, details)
+                const reset = persist && _.isEqual(model, apiRef.current?.store.getSnapshot().columns.initialColumnVisibilityModel)
                 if (reset) { // reset restores the persisted mount state, so discard it to restore automatic visibility
                     setVis({})
                     updateStateObject(state, 'dataTablePersistence', x => {
@@ -317,13 +317,20 @@ export function DataTable({
                     })
                     return
                 }
-                setVis(vis)
+                /* The model we get is the whole visibility, including the columns hidden automatically for the current width.
+                   We must keep only what the user chose, or the automatic part would stay frozen when the width changes.
+                   The user chose the columns that changed since the visibility we passed, and such a choice holds at any width. */
+                const was: GridColumnVisibilityModel = { ...automaticColumnVisibility, ...vis }
+                const chosen = { ...vis }
+                for (const k of _.union(Object.keys(model), Object.keys(was))) {
+                    const visible = model[k] !== false // a missing key means visible
+                    if (visible !== (was[k] !== false))
+                        chosen[k] = visible
+                }
+                setVis(chosen)
                 if (!persist) return
                 updateStateObject(state, 'dataTablePersistence', x => {
-                    x[persist] = {
-                        ...x[persist],
-                        columnVisibility: _.omitBy(vis, (v, k) => hideCols.includes(k) === (v === false))
-                    }
+                    x[persist] = { ...x[persist], columnVisibility: chosen }
                 })
             },
             columnVisibilityModel: {
