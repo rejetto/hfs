@@ -980,6 +980,17 @@ describe('basics', () => {
     })
     test('zip.head', req('/f1/?get=zip', { empty:true, length:zipSize }, { method:'HEAD' }) )
     test('zip.partial', req('/f1/?get=zip', { re:/^page$/, length: zipLength }, { headers: { Range: `bytes=${zipOfs}-${zipOfs+zipLength-1}` } }) )
+    test('zip.partial spanning chunks', async () => {
+        const zip = new QuickZipStream((async function* () {
+            yield { path: 'a' }
+            yield { path: 'b' }
+        })())
+        zip.applyRange(0, 49) // ends inside the second header, while no single chunk is that big
+        let got = 0
+        for await (const chunk of zip)
+            got += chunk.length
+        assert.equal(got, 50)
+    })
     test('zip.partial.resume', req('/f1/?get=zip', { re:/^page/, length:zipSize-zipOfs }, { headers: { Range: `bytes=${zipOfs}-` } }) )
     test('zip.partial.end', req('/f1/f2/?get=zip', { re:/^6/, length:10 }, { headers: { Range: 'bytes=-10' } }) )
     test('zip.list.compacted folders', req('/f1/?get=zip&list=page%2Fgpl.png%2F%2F%00index.html', /page\/gpl.png.+page\/index.html/s))

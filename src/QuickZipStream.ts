@@ -83,9 +83,12 @@ export class QuickZipStream extends Readable {
             chunk = chunk.subarray(this.skip)
             this.skip = 0
         }
-        const lastBit = this.limit! < chunk.length
-        if (lastBit)
+        let lastBit = false
+        if (this.limit !== undefined) {
+            lastBit = this.limit <= chunk.length
             chunk = chunk.subarray(0, this.limit)
+            this.limit -= chunk.length // a range can span several chunks
+        }
 
         const ret = this.push(chunk)
         if (lastBit)
