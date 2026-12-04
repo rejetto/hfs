@@ -120,8 +120,12 @@ export function httpStream(url: string, { body, proxy, jar, noRedirect, httpThro
         const proxyAuth = proxyParsed?.auth ? { 'proxy-authorization': `Basic ${Buffer.from(proxyParsed.auth, 'utf8').toString('base64')}` } : undefined
 
         // https through proxy is better with CONNECT
-        if (!proxy || parsed.protocol === 'http:' || !await connect())
+        const proxyToTunnel = parsed.protocol !== 'http:' && proxy
+        if (!proxyToTunnel || !await connect()) {
             Object.assign(options.headers, proxyAuth)
+            if (proxyToTunnel)
+                warnProxyWithoutConnect(proxyToTunnel)
+        }
 
         const proto = options.protocol === 'https:' ? https : http
         const req = proto.request(options, res => {
@@ -200,6 +204,10 @@ export function httpStream(url: string, { body, proxy, jar, noRedirect, httpThro
         abort() { controller.abort() }
     })
 }
+
+// we still do as we are told, but the user should know. Only the host is printed, as the url may contain a password.
+const warnProxyWithoutConnect = _.once((proxy: string) =>
+    console.warn("Proxy refused CONNECT, so it can read and change the content of our https requests:", new URL(proxy).host))
 
 // works the same way as the now deprecated url.parse()
 export function parseHttpUrl(url: string) {
