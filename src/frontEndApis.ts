@@ -22,7 +22,7 @@ import { getNodeMime, isActiveContentMime } from './serveFile'
 import { apiAssertTypes, CFG, join as joinVfs, moveStoredFileAttrs, pathDecode, pathEncode, Who, WHO_ADMIN } from './misc'
 import { deleteUploadOwner, moveUploadOwner, setUploadOwner } from './uploadOwners'
 import { defineConfig, getConfig } from './config'
-import { getCommentFor, setCommentFor } from './comments'
+import { moveCommentFor, setCommentFor } from './comments'
 import { SendListReadable } from './SendList'
 import { ctxAdminAccess } from './adminApis'
 import _ from 'lodash'
@@ -256,6 +256,7 @@ export async function moveFiles(uri_from: any, uri_to: any, ctx: Koa.Context, ov
                     })
                 }).then(() => moveStoredFileAttrs(src, dest))
                     .then(() => moveUploadOwner(srcNode.vfsPath, destUri, dest))
+                    .then(() => moveCommentFor(src, dest))
                     .then(() => { if (srcLock) releaseWebdavLock(srcLock, true) })
                     .catch(e => e.code || String(e))
         }))
@@ -307,11 +308,7 @@ export async function requestedRename(node: VfsNodeWithPath | undefined, newName
                 await moveUploadOwner(uri, destUri, destSource!)
             // moving a tree removes every source lock root; destination locks remain in place
             releaseWebdavLock(srcLock, true)
-            getCommentFor(node.source).then(c => {
-                if (!c) return
-                void setCommentFor(node.source!, '')
-                void setCommentFor(destSource!, c)
-            })
+            void moveCommentFor(node.source, destSource!)
             return {}
 
         }

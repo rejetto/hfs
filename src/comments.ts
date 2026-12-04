@@ -50,6 +50,16 @@ export async function setCommentFor(path: string, comment: string) {
     }
 }
 
+// descript.ion entries are keyed by name inside their folder, so they don't follow a file that is renamed or moved
+export async function moveCommentFor(from: string, to: string) {
+    const comment = await getCommentFor(from)
+    if (!comment) return
+    await setCommentFor(from, '')
+    // the destination is written last because the two paths may be the same file (case-only rename, aliases, same folder)
+    if (!await setCommentFor(to, comment))
+        await setCommentFor(from, comment) // better misplaced than lost
+}
+
 const setCommentDescriptIon = singleWorkerFromBatchWorker((jobs: [path: string, comment: string][]) => {
     const byFolder = _.groupBy(jobs, job => dirname(job[0])) // jobs in the same folder share one write and its success or failure
     const resultByFolder = _.mapValues(byFolder, async (jobs, folder) => {
