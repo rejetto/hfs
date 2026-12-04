@@ -32,7 +32,9 @@ export function pattern2filter(pattern: string, budget?: { remaining: number }){
         // matching is synchronous, so filters can share the context without retaining each other's state
         searchMatcherContext.matcher = matcher
         searchMatcherContext.value = basename(s || '')
-        const result = run(testSearchMatcher, 5)
+        // this limit is on elapsed time, so on a busy machine a few milliseconds would also stop a harmless pattern.
+        // It can be generous because the total for the request is limited by the budget anyway. We'll use a different solution in the next version.
+        const result = run(testSearchMatcher, 50)
         if (budget && budget.remaining <= 0)
             throw new ApiError(HTTP_BAD_REQUEST, "Search patterns exceeded the total matching time limit")
         return result
