@@ -39,8 +39,9 @@ configReady.then(async (startedWithoutConfig) => {
     const read = /ProxyServer\s+\w+\s+(.+)/.exec(out)?.[1]
     if (!read) return
     // it can be like "IP:PORT" or "http=IP:PORT;https=IP:PORT;ftp=IP:PORT"
-    const url = prefix('https://', /https=([\d:.]+)/.exec(out)?.[1]) // prefer https
-        || prefix('http://', /http=([\d:.]+)/.exec(out)?.[1])
+    // the key is the protocol of the destination, while the proxy itself is reached in plain http
+    const url = prefix('http://', /https=([\d:.]+)/.exec(out)?.[1] // prefer the one for https, as most of our requests are
+            || /http=([\d:.]+)/.exec(out)?.[1])
         || !read.includes('=') && (read.includes('://') ? read : 'http://' + read) // simpler form
     if (!url) return
     outboundProxy.set(url)
