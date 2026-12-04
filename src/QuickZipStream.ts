@@ -340,7 +340,7 @@ function buffer(pairs: number[]) {
 
 function ts2buf(ts: Date) {
     const date = ((ts.getFullYear() - 1980) & 0x7F) << 9 | (ts.getMonth() + 1) << 5 | ts.getDate()
-    const time = ts.getHours() << 11 | ts.getMinutes() << 5 | (ts.getSeconds() / 2) & 0x0F
+    const time = ts.getHours() << 11 | ts.getMinutes() << 5 | (ts.getSeconds() / 2) & 0x1F
     return [
         2, time,
         2, date,
