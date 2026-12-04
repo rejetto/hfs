@@ -285,7 +285,7 @@ export const getProjectInfo = debounceAsync(async () => {
     const black = onlyTruthy(Object.keys(obj.repo_blacklist || {}).map(findPluginByRepo))
     blacklistedInstalledPlugins = onlyTruthy(black.map(x => _.isString(x.repo) && x.repo))
     if (black.length) {
-        console.log("Blacklisted plugins found:", black.join(', '))
+        console.log("Blacklisted plugins found:", black.map(x => x.id).join(', '))
         for (const p of black)
             enablePlugin(p.id, false)
     }
