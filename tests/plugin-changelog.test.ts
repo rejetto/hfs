@@ -14,6 +14,8 @@ test('plugin source discards malformed changelogs and invalid entries', async ()
             const assert = require('node:assert/strict')
             require(${JSON.stringify(resolve('dist/src'))})
             const { parsePluginSource } = require(${JSON.stringify(resolve('dist/src/plugins'))})
+            // HFS logs uncaught exceptions and goes on, so a failed assertion would end as a timeout followed by a clean exit
+            process.on('uncaughtException', e => { console.error(e); process.exit(1) })
             const parse = value => parsePluginSource('test-plugin', 'exports.changelog = ' + value)
             for (const value of ['undefined', 'null', '{}', '"text"', '[broken'])
                 assert.equal('changelog' in parse(value), false)
