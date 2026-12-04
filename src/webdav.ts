@@ -446,9 +446,9 @@ export const webdav: Koa.Middleware = async (ctx, next) => {
         setWebdavHeaders()
         const node = await urlToNode(path, ctx)
         if (!node) return next()
-        let depth = Number(ctx.get('depth'))
+        let depth = Number(ctx.get('depth') || NaN) // a missing header would otherwise be converted to 0
         depth = isNaN(depth) ? Infinity : depth
-        const isList = depth !== 0
+        const isList = depth !== 0 && nodeIsFolder(node) // a file has nothing to list, whatever the depth
         if (statusCodeForMissingPerm(node, isList ? 'can_list' : 'can_see', ctx)) {
             if (ctx.status === HTTP_UNAUTHORIZED)
                 setWebdavHeaders(true)
