@@ -140,7 +140,7 @@ export const logMw: Koa.Middleware = async (ctx, next) => {
         const length = ctx.state.length ?? ctx.length
         const uri = ctx.state.safeUrl
         const duration = (Number(reqEnd) - Number(reqStart)) / 1000
-        ctx.logExtra(ctx.vfsNode && {
+        ctx.logExtra(ctx.state.vfsNode && {
             speed: Math.round(length / duration),
             ...ctx.state.includesLastByte && ctx.res.finished && { dl: 1 }
         } || ctx.state.uploadSize !== undefined && {
