@@ -19,7 +19,7 @@ const timeoutByApi: Dict = {
     get_status: 20, // can be lengthy on slow machines because of the find-process-on-busy-port feature
     check_update: 20,
     get_vfs: 20, // multiple sources may be slow
-    self_check: 15,
+    self_check: 45, // the server can try 3 groups of services for 9 seconds each (see MAX_GROUPS in selfCheck.ts), after detecting NAT and public addresses
 }
 
 interface ApiCallOptions {
