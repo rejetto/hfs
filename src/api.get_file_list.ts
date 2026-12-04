@@ -39,9 +39,9 @@ export function paramsToFilter({ search, wild, searchComment, fileMask }: any) {
     const budget = { remaining: 100 }
     return {
         depth: search || searchComment ? Infinity : 0,
-        filterName: search > '' && (wild === 'no' ? (s: string) => s.includes(search) : pattern2filter(search, budget)),
+        filterName: search > '' && (wild === 'no' ? (s: string) => s.toLocaleLowerCase().includes(search) : pattern2filter(search, budget)),
         fileMask: fileMask > '' && pattern2filter(fileMask, budget),
-        filterComment: searchComment > '' && (wild === 'no' ? (s: string) => s.includes(searchComment) : pattern2filter(searchComment, budget))
+        filterComment: searchComment > '' && (wild === 'no' ? (s: string) => s.toLocaleLowerCase().includes(searchComment) : pattern2filter(searchComment, budget))
     }
 }
 

@@ -387,6 +387,7 @@ describe('basics', () => {
         }
     })
     test('search', reqList('f1', { inList:['f2/'], outList:['page'] }, { search:'2' }))
+    test('search.no wildcards ignores case', reqList('/', { inList:['cantListPage/'] }, { search:'LISTpage', wild:'no' }))
     test('search root', reqList('/', { inList:['cantListPage/'], outList:['cantListPage/page/'] }, { search:'page' }))
     test('search.fifo order', async () => {
         // deep search queues subdirectory jobs via makeQ; verify results come in FIFO order.
