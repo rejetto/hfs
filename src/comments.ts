@@ -52,10 +52,20 @@ export async function setCommentFor(path: string, comment: string) {
 // descript.ion entries are keyed by name inside their folder, so they don't follow a file that is renamed or moved
 export async function moveCommentFor(from: string, to: string) {
     const comment = await getCommentFor(from)
+    /* By choice, we only replace the comment of the destination with the one of the source:
+       if the source has none, a file that gets overwritten leaves its comment to the new content. */
     if (!comment) return
-    await setCommentFor(from, '')
     // the destination is written last because the two paths may be the same file (case-only rename, aliases, same folder)
-    if (!await setCommentFor(to, comment))
+    const clearing = setCommentFor(from, '')
+    // changes to the same descript.ion requested together are applied in order with a single write, so in that case we don't wait:
+    // otherwise the file would be deleted and created again. This is not true for file attributes, or for 2 folders,
+    // which are written independently even when they are the same folder reached by different paths.
+    const sameFile = !commentsStorage.get() && dirname(from) === dirname(to)
+    if (!sameFile)
+        await clearing
+    const stored = await setCommentFor(to, comment)
+    await clearing
+    if (!stored)
         await setCommentFor(from, comment) // better misplaced than lost
 }
 
