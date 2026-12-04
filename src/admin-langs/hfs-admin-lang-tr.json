@@ -418,7 +418,7 @@
         "Group name": "Grup adı",
         "Group: ": "Grup: ",
         "help": "yardım",
-        "usage_stats_cta": "HFS ve eklenti sürümlerinizi paylaşarak yazarlara destek olun 💪",
+        "usage_stats_cta": "Geliştiricilere yardımcı olmak için HFS’nin ve eklentilerinizin sürüm numaralarını paylaşın 💪",
         "HFS": "HFS",
         "acme_http_port_requirement": "HFS'nin geçici olarak genel bağlantı noktası 80'de HTTP sunması gerekir ve yönlendiricinizin yapılandırılması gerekir, aksi takdirde bu işlem başarısız olur",
         "internet_probably_unreachable": "HFS'ye muhtemelen İnternet üzerinden ulaşılamayacaktır.",

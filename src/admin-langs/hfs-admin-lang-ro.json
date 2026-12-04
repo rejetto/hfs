@@ -418,7 +418,7 @@
         "Group name": "Numele grupului",
         "Group: ": "Grup: ",
         "help": "Ajutor",
-        "usage_stats_cta": "Ajută autorii 💪 partajând versiunile tale de HFS și pluginuri",
+        "usage_stats_cta": "Distribuie versiunile HFS și ale pluginurilor tale pentru a ajuta dezvoltatorii 💪",
         "HFS": "HFS",
         "acme_http_port_requirement": "HFS trebuie să servească temporar HTTP pe portul public 80, iar routerul dumneavoastră trebuie să fie configurat, altfel această operațiune va eșua",
         "internet_probably_unreachable": "Probabil că HFS nu va fi accesibil pe Internet.",

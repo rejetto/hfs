@@ -418,7 +418,7 @@
         "Group name": "Nazwa grupy",
         "Group: ": "Grupa: ",
         "help": "pomoc",
-        "usage_stats_cta": "Pomóż autorom 💪, udostępniając wersje HFS i wtyczek",
+        "usage_stats_cta": "Udostępnij numery wersji HFS i swoich wtyczek, aby pomóc programistom 💪",
         "HFS": "HFS",
         "acme_http_port_requirement": "HFS musi tymczasowo obsługiwać protokół HTTP na publicznym porcie 80, a router musi być skonfigurowany, w przeciwnym razie operacja się nie powiedzie",
         "internet_probably_unreachable": "HFS prawdopodobnie nie będzie dostępny w Internecie.",

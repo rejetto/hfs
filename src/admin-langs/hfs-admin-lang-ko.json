@@ -418,7 +418,7 @@
         "Group name": "그룹 이름",
         "Group: ": "그룹: ",
         "help": "돕다",
-        "usage_stats_cta": "HFS 및 플러그인 버전을 공유하여 제작자를 도와주세요 💪",
+        "usage_stats_cta": "HFS와 사용 중인 플러그인의 버전 번호를 공유해 개발자를 도와주세요 💪",
         "HFS": "HFS",
         "acme_http_port_requirement": "HFS는 공개 포트 80에서 임시로 HTTP를 제공해야 하며, 라우터를 구성해야 합니다. 그렇지 않으면 이 작업이 실패합니다.",
         "internet_probably_unreachable": "HFS는 아마도 인터넷에서 접근할 수 없을 것입니다.",

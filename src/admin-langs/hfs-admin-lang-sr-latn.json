@@ -418,7 +418,7 @@
         "Group name": "Naziv grupe",
         "Group: ": "Grupa: ",
         "help": "pomoć",
-        "usage_stats_cta": "Pomozite autorima 💪 tako što ćete podeliti verzije HFS-a i dodataka",
+        "usage_stats_cta": "Podelite brojeve verzija HFS-a i svojih dodataka da biste pomogli programerima 💪",
         "HFS": "HFS",
         "acme_http_port_requirement": "HFS mora privremeno da služi HTTP na javnom portu 80, a vaš ruter mora biti konfigurisan ili ova operacija neće uspeti",
         "internet_probably_unreachable": "HFS verovatno neće biti dostupan na Internetu.",

@@ -418,7 +418,7 @@
         "Group name": "组名",
         "Group: ": "组：",
         "help": "帮助",
-        "usage_stats_cta": "分享你的 HFS 和插件版本，帮助作者 💪",
+        "usage_stats_cta": "分享 HFS 和所用插件的版本号，帮助开发者 💪",
         "HFS": "HFS",
         "acme_http_port_requirement": "HFS 必须临时在公网 80 端口提供 HTTP 服务，并且你的路由器必须已配置，否则此操作将失败",
         "internet_probably_unreachable": "HFS 可能无法通过互联网访问。",

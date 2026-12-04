@@ -414,7 +414,7 @@
         "Group name": "グループ名",
         "Group: ": "グループ： ",
         "help": "ヘルプ",
-        "usage_stats_cta": "HFS とプラグインのバージョンを共有して、作者を応援しましょう 💪",
+        "usage_stats_cta": "HFS とお使いのプラグインのバージョン番号を共有して、開発者を応援しましょう 💪",
         "HFS": "HFS",
         "acme_http_port_requirement": "HFS は一時的にパブリック ポート 80 で HTTP を提供する必要があり、ルーターを構成する必要があります。そうしないとこの操作は失敗します。",
         "internet_probably_unreachable": "HFS はおそらくインターネット上でアクセスできません。",

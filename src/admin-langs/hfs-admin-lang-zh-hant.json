@@ -418,7 +418,7 @@
         "Group name": "群組名稱",
         "Group: ": "群組：",
         "help": "說明",
-        "usage_stats_cta": "分享你的 HFS 和外掛版本，幫助作者 💪",
+        "usage_stats_cta": "分享 HFS 和所用外掛的版本號，幫助開發者 💪",
         "HFS": "HFS",
         "acme_http_port_requirement": "HFS 必須臨時在公網 80 連接埠提供 HTTP 服務，並且你的路由器必須已配置，否則此操作將失敗",
         "internet_probably_unreachable": "HFS 可能無法透過網際網路存取。",

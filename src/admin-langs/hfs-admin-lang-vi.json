@@ -418,7 +418,7 @@
         "Group name": "Tên nhóm",
         "Group: ": "Nhóm: ",
         "help": "giúp đỡ",
-        "usage_stats_cta": "Hỗ trợ các tác giả 💪 bằng cách chia sẻ phiên bản HFS và plugin của bạn",
+        "usage_stats_cta": "Chia sẻ số phiên bản của HFS và các plugin bạn đang dùng để giúp các nhà phát triển 💪",
         "HFS": "HFS",
         "acme_http_port_requirement": "HFS phải tạm thời phục vụ HTTP trên cổng công cộng 80 và bộ định tuyến của bạn phải được định cấu hình nếu không thao tác này sẽ thất bại",
         "internet_probably_unreachable": "HFS có thể sẽ không truy cập được trên Internet.",

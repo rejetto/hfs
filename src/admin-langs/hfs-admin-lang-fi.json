@@ -414,7 +414,7 @@
         "Group name": "Ryhmän nimi",
         "Group: ": "Ryhmä: ",
         "help": "auta",
-        "usage_stats_cta": "Auta tekijöitä 💪 jakamalla HFS:n ja liitännäisten versiot",
+        "usage_stats_cta": "Jaa HFS:n ja liitännäistesi versionumerot auttaaksesi kehittäjiä 💪",
         "HFS": "HFS",
         "acme_http_port_requirement": "HFS:n on väliaikaisesti palveltava HTTP:tä julkisessa portissa 80, ja reitittimesi on oltava määritettynä tai tämä toiminto epäonnistuu",
         "internet_probably_unreachable": "HFS ei todennäköisesti ole tavoitettavissa Internetissä.",

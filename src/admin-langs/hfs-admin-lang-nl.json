@@ -418,7 +418,7 @@
         "Group name": "Groepsnaam",
         "Group: ": "Groep: ",
         "help": "hulp",
-        "usage_stats_cta": "Help auteurs 💪 door de versies van uw HFS en plug-ins te delen",
+        "usage_stats_cta": "Deel de versienummers van HFS en uw plug-ins om de ontwikkelaars te helpen 💪",
         "HFS": "HFS",
         "acme_http_port_requirement": "HFS moet tijdelijk HTTP op openbare poort 80 bedienen en uw router moet worden geconfigureerd, anders mislukt deze bewerking",
         "internet_probably_unreachable": "HFS zal waarschijnlijk niet bereikbaar zijn op internet.",

@@ -418,7 +418,7 @@
         "Group name": "Nama kumpulan",
         "Group: ": "Kumpulan: ",
         "help": "membantu",
-        "usage_stats_cta": "Bantu pengarang 💪 dengan berkongsi versi HFS dan pemalam anda",
+        "usage_stats_cta": "Kongsi nombor versi HFS dan pemalam anda untuk membantu pembangun 💪",
         "HFS": "HFS",
         "acme_http_port_requirement": "HFS mesti menyediakan HTTP buat sementara waktu pada port awam 80 dan penghala anda mesti dikonfigurasikan atau operasi ini akan gagal",
         "internet_probably_unreachable": "HFS mungkin tidak akan dapat dihubungi di Internet.",

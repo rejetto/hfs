@@ -418,7 +418,7 @@
         "Group name": "Grupės pavadinimas",
         "Group: ": "Grupė: ",
         "help": "padėti",
-        "usage_stats_cta": "Padėkite autoriams 💪 bendrindami savo HFS ir papildinių versijas",
+        "usage_stats_cta": "Pasidalykite HFS ir savo papildinių versijų numeriais, kad padėtumėte kūrėjams 💪",
         "HFS": "HFS",
         "acme_http_port_requirement": "HFS turi laikinai aptarnauti HTTP viešajame 80 prievade, o jūsų maršrutizatorius turi būti sukonfigūruotas arba ši operacija nepavyks",
         "internet_probably_unreachable": "HFS greičiausiai nebus pasiekiamas internetu.",

@@ -418,7 +418,7 @@
         "Group name": "Csoport neve",
         "Group: ": "Csoport: ",
         "help": "Segítség",
-        "usage_stats_cta": "Segítse a szerzőket 💪 a HFS és a bővítmények verzióinak megosztásával",
+        "usage_stats_cta": "Ossza meg a HFS és a bővítményei verziószámát, hogy segítse a fejlesztőket 💪",
         "HFS": "HFS",
         "acme_http_port_requirement": "A HFS-nek ideiglenesen ki kell szolgálnia a HTTP-t a 80-as nyilvános porton, és az útválasztót konfigurálni kell, különben ez a művelet meghiúsul",
         "internet_probably_unreachable": "A HFS valószínűleg nem lesz elérhető az interneten.",
