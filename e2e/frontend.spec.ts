@@ -828,7 +828,12 @@ test('admin1', async ({ page }) => {
         return expect(page.getByRole('grid').getByRole('img')).toBeVisible({ visible: false })
     }
 
-    await clickAdminMenu(page, 'Internet') // initiate the get_nat process, so we'll have to wait less, later
+    // the Internet page depends on the router and on external services: fixed answers keep its screenshot the same everywhere, connected or not
+    const publicIp = '203.0.113.1'
+    await page.route('**/~/api/get_nat', route => route.fulfill({ json: {
+        upnp: true, localIp: '192.168.0.2', gatewayIp: '192.168.0.1', externalIp: publicIp, internalPort: TEST_PORT, proto: 'http',
+    } }))
+    await page.route('**/~/api/get_public_ips', route => route.fulfill({ json: [publicIp] }))
     await clickAdminMenu(page, 'Shared files')
     await expect(page.getByText('cantListBut')).toBeVisible() // wait for data
     if (!isPhone)
@@ -900,9 +905,10 @@ test('admin1', async ({ page }) => {
     await page.getByRole('main').click()
     await screenshot(page)
     await clickAdminMenu(page, 'Internet')
-    await expect(page.getByText(`port ${TEST_PORT}`)).toBeVisible({ timeout: 15000 }) // wait for data (get_nat can be very slow)
+    await expect(page.getByText(`port ${TEST_PORT}`)).toBeVisible() // wait for data
     const mainAddress = page.getByText(`http://127.0.0.1:${TEST_PORT}`, { exact: true })
     await expect(mainAddress).toBeVisible()
+    await expect(page.locator('.ip').last()).toHaveText(publicIp) // the Internet box is the last to be filled
     await page.mouse.click(1, 1) // avoid focus inconsistencies
     // the URL width also moves Change, so mask their shared row after checking the address
     await screenshot(page, mainAddress.locator('..'))
