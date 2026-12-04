@@ -1008,6 +1008,7 @@ describe('basics', () => {
         assert.equal(got, 50)
     })
     test('zip.partial.resume', req('/f1/?get=zip', { re:/^page/, length:zipSize-zipOfs }, { headers: { Range: `bytes=${zipOfs}-` } }) )
+    test('zip.search matches names, not paths', req('/f1/?get=zip&search=page&wild=no', (data: any) => String(data).includes('page/') && !String(data).includes('gpl.png')))
     test('zip.partial.end', req('/f1/f2/?get=zip', { re:/^6/, length:10 }, { headers: { Range: 'bytes=-10' } }) )
     test('zip.list.compacted folders', req('/f1/?get=zip&list=page%2Fgpl.png%2F%2F%00index.html', /page\/gpl.png.+page\/index.html/s))
     test('zip.list.selected folder decodes prefix', req('/tests/?get=zip&list=C%253A', data =>

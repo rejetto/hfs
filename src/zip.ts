@@ -52,11 +52,12 @@ export async function zipStreamFromFolder(node: VfsNodeWithPath, ctx: Koa.Contex
         if (!hasPermission(el, 'can_archive', ctx)) return // the fact you see it doesn't mean you can get it
         const { source } = el
         let name = getNodeName(el)
-        if (!IS_WINDOWS) // posix supports \ in file names, but zip tools don't
-            name = name.replaceAll('\\', '_')
-        if (filterName && !filterName(name)
+        // same as the list: search is about the name, while here we have a path. Do it before the name is adapted to the archive.
+        if (filterName && !filterName(basename(name) || name)
         || filterComment && !filterComment(await getCommentFor(source) || ''))
             return
+        if (!IS_WINDOWS) // posix supports \ in file names, but zip tools don't
+            name = name.replaceAll('\\', '_')
         try {
             if (nodeIsFolder(el))
                 return { path: name + '/' }
