@@ -13,7 +13,7 @@ import { join, extname, sep } from 'path'
 import { readdir } from 'fs/promises'
 import {
     CFG, debounceAsync, formatBytes, FRONTEND_OPTIONS, isPrimitive, newObj, onlyTruthy, parseFile,
-    enforceStarting, statWithTimeout, shortenAgent
+    enforceStarting, statWithTimeout, shortenAgent, callable, try_
 } from './misc'
 import { favicon, title } from './adminApis'
 import { getAllSections, getSection } from './customHtml'
@@ -219,7 +219,11 @@ async function treatIndex(ctx: Koa.Context, filesUri: string, body: string) {
                 v = ctx.state.revProxyPath + v
         }
         else if (type === 'array' && Array.isArray(v))
-            v = v.map(x => _.mapValues(x, (xv, xk) => adjustValueByConfig(xv, cfg.fields[xk])))
+            v = v.map(x => {
+                // As in Admin, it can be a function of the row. It's written for the browser, so here it may fail: no fields then, but the rest of the config must survive.
+                const fields = try_(() => callable(cfg.fields, x))
+                return fields ? _.mapValues(x, (xv, xk) => adjustValueByConfig(xv, fields[xk])) : {}
+            })
         return v
     }
 

@@ -721,6 +721,20 @@ describe('basics', () => {
             }
         })
     })
+    test('plugin config of a list with fields given as a function reaches the frontend', async () => {
+        const adminReq = { auth, jar: {} }
+        // the function is written for the browser, so one row makes it fail here
+        const server_code = "exports.config = { list: { type: 'array', frontend: true, fields: { a: {} } },"
+            + " byRow: { type: 'array', frontend: true, fields: row => row.b ? { b: {} } : row.c ? { c: {} } : window.missing } }"
+        const old = await reqApi('get_config', { only: ['plugins_config', 'server_code'] }, 200, adminReq)()
+        await reqApi('set_config', { values: { server_code, plugins_config: { ...old.plugins_config, '/0:': { list: [{ a: 'kept' }], byRow: [{ b: 'kept too' }, { c: 'kept three' }, { failing: 'stale' }] } } } }, 200, adminReq)()
+        try {
+            await req('/?get=nobasic', { status: 200, cb: data => /"a": "kept"/.test(String(data)) && /"b": "kept too"/.test(String(data)) && /"c": "kept three"/.test(String(data)) && !String(data).includes('stale') })()
+        }
+        finally {
+            await reqApi('set_config', { values: old }, 200, adminReq)()
+        }
+    })
     test('custom mime from above', req('/tests/page/index.html', { status: 200, mime:'text/plain' }))
     test('name encoding', req(FUNNY_NAME_ENCODED, 200))
     test('name encoding list', reqList('/', { inList: [FUNNY_NAME] }))
