@@ -40,7 +40,8 @@ export const throttler: Koa.Middleware = async (ctx, next) => {
         return
     // we wrap the stream also for unlimited connections to get speed and other features
     const noLimit = ctx.state.account?.ignore_limits || isLocalHost(ctx)
-    const ipGroup = ip2group[noLimit ? '' : ctx.ip] ||= {
+    const groupKey = noLimit ? '' : ctx.ip
+    const ipGroup = ip2group[groupKey] ||= {
         count: 0,
         group: new ThrottleGroup(noLimit ? Infinity : maxKbpsPerIp.get(), noLimit ? undefined : mainThrottleGroup),
     }
@@ -75,7 +76,7 @@ export const throttler: Koa.Middleware = async (ctx, next) => {
         update.flush()
         closed = true
         if (--ipGroup.count) return // any left?
-        delete ip2group[ctx.ip]
+        delete ip2group[groupKey]
     })
 
     ctx.state.originalStream = body
