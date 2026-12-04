@@ -25,7 +25,12 @@ export function getPluginFrontendConfig(id: string, ctx: Koa.Context) {
             value = value.map(item => {
                 // As in Admin, it can be a function of the row. It's written for the browser, so here it may fail: no fields then, but the rest of the config must survive.
                 const fields = try_(() => callable(field.fields, item))
-                return fields ? _.mapValues(item, (nestedValue, nestedKey) => adjustValueByConfig(nestedValue, fields[nestedKey])) : {}
+                return newObj(item, (nestedValue, nestedKey, skip) => {
+                    // not a plain lookup, or names that every object inherits, like "constructor", would look declared
+                    const nestedField = _.has(fields, nestedKey) && fields[nestedKey]
+                    // stored items can have keys that the current version of the plugin doesn't declare anymore: don't expose what we can't adjust
+                    return nestedField ? adjustValueByConfig(nestedValue, nestedField) : skip()
+                })
             })
         return value
     }

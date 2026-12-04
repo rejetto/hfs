@@ -880,6 +880,18 @@ describe('basics', () => {
             await reqApi('set_config', { values: old }, 200, adminReq)()
         }
     })
+    test('plugin config with a key that is not declared anymore still reaches the frontend', async () => {
+        const adminReq = { auth, jar: {} }
+        const server_code = "exports.config = { list: { type: 'array', frontend: true, fields: { a: {} } } }"
+        const old = await reqApi('get_config', { only: ['plugins_config', 'server_code'] }, 200, adminReq)()
+        await reqApi('set_config', { values: { server_code, plugins_config: { ...old.plugins_config, '/0:': { list: [{ a: 'kept', removed: 'stale', constructor: 'stale too' }] } } } }, 200, adminReq)()
+        try {
+            await req('/?get=nobasic', { status: 200, cb: data => /"a": "kept"/.test(String(data)) && !String(data).includes('stale') })()
+        }
+        finally {
+            await reqApi('set_config', { values: old }, 200, adminReq)()
+        }
+    })
     test('custom mime from above', req('/tests/page/index.html', { status: 200, mime:'text/plain' }))
     test('name encoding', req(FUNNY_NAME_ENCODED, 200))
     test('name encoding list', reqList('/', { inList: [FUNNY_NAME] }))
