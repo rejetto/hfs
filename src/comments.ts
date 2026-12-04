@@ -58,7 +58,7 @@ const setCommentDescriptIon = singleWorkerFromBatchWorker((jobs: [path: string, 
             return new Map()
         })
         for (const [path, comment] of jobs) {
-            const file = path.slice(folder.length + 1)
+            const file = basename(path) // a root folder already ends with the separator, so don't count on its length
             if (!comment)
                 comments.delete(file)
             else
