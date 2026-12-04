@@ -841,7 +841,8 @@ export function parsePluginSource(id: string, source: string) {
     const pl: InactivePlugin = { id }
     pl.description = tryJson(/exports.description\s*=\s*(".*")/.exec(source)?.[1])
     pl.repo = tryJson(/exports.repo\s*=\s*([^\s;]+)/.exec(source)?.[1])
-    pl.version = Number(/exports.version\s*=\s*(\d*\.?\d+)/.exec(source)?.[1]) ?? undefined
+    const version = /exports.version\s*=\s*(\d*\.?\d+)/.exec(source)?.[1]
+    pl.version = version === undefined ? undefined : Number(version) // Number(undefined) would be NaN, which is never equal to the version of another copy of the plugin
     pl.apiRequired = tryJson(/exports.apiRequired\s*=\s*([ \d.,[\]]+)/.exec(source)?.[1]) ?? undefined
     pl.versionRequired = tryJson(/exports.versionRequired\s*=\s*("(?:[^"\\]|\\.)*"|\[[\s\S]*?])/.exec(source)?.[1]) ?? undefined
     pl.isTheme = tryJson(/exports.isTheme\s*=\s*(true|false|"light"|"dark")/.exec(source)?.[1]) ?? (id.endsWith('-theme') || undefined)
