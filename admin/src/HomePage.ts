@@ -133,7 +133,7 @@ export default function HomePage() {
             })),
             h(ConfigForm, {
                 // MUI 7 folded Grid2 into Grid, so the generated class name changed with the import path.
-                gridProps: { sx: { mt: 1, display: 'flex', columnGap: 1, alignitems: 'center', '&>div.MuiGrid-root': { width: 'auto', px: .5, py: 0 }, '.MuiCheckbox-root': { pl: '2px' } } },
+                gridProps: { sx: { display: 'flex', gap: '0 8px', alignItems: 'center', '&>div.MuiGrid-root': { width: 'auto' }, '.MuiCheckbox-root': { pl: '2px' } } },
                 saveOnChange: true,
                 form: {
                     fields: [
