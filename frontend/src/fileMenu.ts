@@ -215,10 +215,15 @@ export async function openFileMenu(entry: DirEntry, ev: MouseEvent, addToMenu: (
             return data && (
                 data.code ? err2msg(data)
                     : h('span', {}, h(Bytes, _.pick(data,'bytes')),
-                        ' / ', t('n_files', { n: data.files.toLocaleString() }),
-                        ' / ', t('n_folders', { n: data.folders.toLocaleString() }),
+                        ' / ', formatCount('n_files', data.files),
+                        ' / ', formatCount('n_folders', data.folders),
                     )
             )
+        }
+
+        function formatCount(key: 'n_files' | 'n_folders', n: number) {
+            // plural rules need the number before we add locale-specific grouping
+            return t(key, { n }).replace(String(n), n.toLocaleString())
         }
     }
 }

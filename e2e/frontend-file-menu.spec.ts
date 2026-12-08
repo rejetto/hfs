@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { gotoFrontend } from './common'
+import { FRONTEND_URL, gotoFrontend } from './common'
 
 test('file menu opens with synchronous plugin entries while asynchronous entries load', async ({ page }) => {
     await gotoFrontend(page)
@@ -34,4 +34,15 @@ test('file menu opens with synchronous plugin entries while asynchronous entries
     await expect(page.locator('#menu-entry-slow')).toHaveText('Slow entry')
     await expect(page.locator('#menu-prop-async-prop')).toContainText('Ready')
     await expect(page.locator('.file-menu-skeleton')).toHaveCount(0)
+})
+
+test('folder size uses the correct plural for grouped file and folder counts', async ({ page }) => {
+    await page.route('**/~/api/calculate_folder_size', route =>
+        route.fulfill({ json: { bytes: 42, files: 1001, folders: 1002 } }))
+    await gotoFrontend(page, FRONTEND_URL + '?lang=ru')
+    const folder = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: /^f1,/ }) })
+    await folder.getByRole('button', { name: 'Меню' }).click()
+    await page.getByRole('button', { name: 'Рассчитать' }).click()
+    const counts = await page.evaluate(() => (1001).toLocaleString() + ' файл / ' + (1002).toLocaleString() + ' папки')
+    await expect(page.locator('#menu-prop-folderSize')).toContainText(counts)
 })
