@@ -2,6 +2,7 @@
     "author": "ChatGPT",
     "version": 1.0,
     "translate": {
+        "Multiple extractions": "Beberapa proses pengekstrakan",
         "Extract": "Ekstrak",
         "Extractions": "Proses pengekstrakan",
         "Destination folder": "Folder destinasi",
@@ -174,7 +175,7 @@
 
         "Yes": "Ya",
         "No":  "Tidak",
-        "esc_again": "Tekan ESC dua kali untuk menutup",
+        "esc_again": "Tekan Esc sekali lagi untuk menutup",
         "insufficient storage": "ruang storan tidak mencukupi",
         "Account disabled": "Akaun dinyahdayakan",
         "upload_name": "Muat naik dengan nama baharu",

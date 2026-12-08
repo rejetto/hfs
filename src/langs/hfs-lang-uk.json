@@ -2,6 +2,7 @@
     "author": "m.ksy",
     "version": 1.0,
     "translate": {
+        "Multiple extractions": "Кілька операцій розпакування",
         "Extract": "Розпакувати",
         "Extractions": "Розпакування",
         "Destination folder": "Цільова папка",
@@ -180,7 +181,7 @@
         "Menu": "Меню",
         "clipboard": "Буфер обміну ({content})",
         "to_clipboard_source_tooltip": "Перейти до теки, де знаходиться вміст з буфера обміну",
-        "more_items": "Ще {rest} елементів",
+        "more_items": "Ще {n,plural,one{# елемент} few{# елементи} many{# елементів} other{# елемента}}",
         "Show details": "Показати деталі",
         "upload_conflict": "вже існує",
         "Logged in": "Вхід виконано",
@@ -204,7 +205,7 @@
 
         "Yes": "Так",
         "No":  "Ні",
-        "esc_again": "Натисніть ESC два рази для закриття",
+        "esc_again": "Натисніть Esc ще раз, щоб закрити",
         "insufficient storage": "недостатньо місця",
         "Account disabled": "Обліковий запис вимкнено",
         "upload_name": "Вивантажити з новою назвою",

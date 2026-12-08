@@ -2,6 +2,7 @@
     "author": "Konstantinos (konmaz)",
     "version": 1.0,
     "translate": {
+        "Multiple extractions": "Πολλαπλές αποσυμπιέσεις",
         "Extract": "Αποσυμπίεση",
         "Extractions": "Αποσυμπιέσεις",
         "Destination folder": "Φάκελος προορισμού",
@@ -211,7 +212,7 @@
 
         "Yes": "Ναι",
         "No":  "Οχι",
-        "esc_again": "Πατήστε ESC δυο φορές για να κλειστειτε",
+        "esc_again": "Πατήστε ξανά Esc για κλείσιμο",
         "insufficient storage": "ανεπαρκής χώρος αποθήκευσης",
         "Account disabled": "Ο λογαριασμός έχει απενεργοποιηθεί",
         "upload_name": "Μεταφόρτωση με νέο όνομα",

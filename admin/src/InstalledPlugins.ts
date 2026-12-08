@@ -82,7 +82,7 @@ export default function InstalledPlugins({ updates }: { updates?: true }) {
         }, sm ? t`Update all` : h(Upgrade)) : pauseButton,
         actionsProps: updates && sm ? { width: 120 } : undefined,
         getRowHeight: updates && (({ model }) => model.changelog ? 'auto' as const : 50),
-        noRows: updates && t`plugin_updates_scope_notice`,
+        noRows: updates && t`No update available`,
         columns: [
             {
                 field: 'id',

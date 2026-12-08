@@ -2,6 +2,7 @@
     "author": "H.F.P. Pit - PH5HP",
     "version": 1.0,
     "translate": {
+        "Multiple extractions": "Meerdere uitpaktaken",
         "Extract": "Uitpakken",
         "Extractions": "Uitpaktaken",
         "Destination folder": "Doelmap",
@@ -209,7 +210,7 @@
 
         "Yes": "Ja",
         "No":  "Nee",
-        "esc_again": "Druk ESC twee keer om te sluiten",
+        "esc_again": "Druk nogmaals op Esc om te sluiten",
         "insufficient storage": "onvoldoende opslagruimte",
         "Account disabled": "Account uitgeschakeld",
         "upload_name": "Uploaden met nieuwe naam",

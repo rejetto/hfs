@@ -2,6 +2,7 @@
     "author": "Hug3O",
     "version": 1.2,
     "translate": {
+        "Multiple extractions": "多个解压任务",
         "Extract": "解压",
         "Extractions": "解压任务",
         "Destination folder": "目标文件夹",
@@ -197,7 +198,7 @@
         "Considering resume": "考虑恢复",
         "Yes": "是",
         "No": "否",
-        "esc_again": "按两次 ESC 关闭",
+        "esc_again": "再次按 Esc 键关闭",
         "insufficient storage": "存储空间不足",
         "Account disabled": "账户已停用",
         "upload_name": "使用新名称上传",

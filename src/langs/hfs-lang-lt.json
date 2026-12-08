@@ -2,6 +2,7 @@
     "author": "Mantas Veselis - www.helgi.online",
     "version": 1.0,
     "translate": {
+        "Multiple extractions": "Kelios archyvų išskleidimo užduotys",
         "Extract": "Išskleisti",
         "Extractions": "Išskleidimo užduotys",
         "Destination folder": "Paskirties aplankas",
@@ -209,7 +210,7 @@
 
         "Yes": "Taip",
         "No":  "Ne",
-        "esc_again": "Paspauskite ESC du kartus, kad uždarytumėte",
+        "esc_again": "Norėdami užverti, dar kartą paspauskite Esc",
         "insufficient storage": "nepakanka vietos",
         "Account disabled": "Paskyra išjungta",
         "upload_name": "Įkelti nauju pavadinimu",

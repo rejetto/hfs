@@ -2,6 +2,7 @@
     "author": "Pultsari & Win_7",
     "version": 1.33,
     "translate": {
+        "Multiple extractions": "Useita purkutöitä",
         "Extract": "Pura",
         "Extractions": "Purkutyöt",
         "Destination folder": "Kohdekansio",
@@ -73,7 +74,7 @@
         "Create folder": "Tee uusi kansio",
         "Pick files": "Valitse lähetettävät tiedostot",
         "Pick folder": "Valitse lähetettävä kansio",
-        "ready_to_upload": "{n,plural,one{# tiedosto} other{# tiedostot}}, {size}, valmis lähetettäväksi",
+        "ready_to_upload": "Valmiina lähetettäväksi: {n,plural,one{# tiedosto} other{# tiedostoa}} ({size})",
         "Send": "Lähetä",
         "Clear": "Tyhjennä",
         "failed_upload": "Lähetys epäonnistui {name}",
@@ -214,7 +215,7 @@
 
         "Yes": "Kyllä",
         "No":  "Ei",
-        "esc_again": "Paina ESC kahdesti sulkeaksesi",
+        "esc_again": "Sulje painamalla Esc uudelleen",
         "insufficient storage": "riittämätön tallennustila",
         "Account disabled": "Tili on poistettu käytöstä",
         "upload_name": "Lähetä uudella nimellä",

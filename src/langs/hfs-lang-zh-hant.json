@@ -2,6 +2,7 @@
     "author": "Hug3O",
     "version": 1.2,
     "translate": {
+        "Multiple extractions": "多個解壓縮工作",
         "Extract": "解壓縮",
         "Extractions": "解壓縮工作",
         "Destination folder": "目的資料夾",
@@ -197,7 +198,7 @@
         "Considering resume": "考慮恢復",
         "Yes": "是",
         "No": "否",
-        "esc_again": "按兩次 ESC 關閉",
+        "esc_again": "再按一次 Esc 鍵即可關閉",
         "insufficient storage": "儲存空間不足",
         "Account disabled": "帳戶已停用",
         "upload_name": "使用新名稱上傳",

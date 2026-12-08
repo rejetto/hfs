@@ -2,6 +2,7 @@
     "author": "Soonthorn Srichomkwan",
     "version": 1.0,
     "translate": {
+        "Multiple extractions": "การแตกไฟล์หลายรายการ",
         "Extract": "แตกไฟล์",
         "Extractions": "งานแตกไฟล์",
         "Destination folder": "โฟลเดอร์ปลายทาง",
@@ -210,7 +211,7 @@
 
         "Yes": "ใช่",
         "No":  "ไม่",
-        "esc_again": "กด ESC สองครั้งเพื่อปิด",
+        "esc_again": "กด Esc อีกครั้งเพื่อปิด",
         "insufficient storage": "พื้นที่จัดเก็บไม่เพียงพอ",
         "Account disabled": "บัญชีถูกปิดใช้งานแล้ว",
         "upload_name": "อัปโหลดด้วยชื่อใหม่",

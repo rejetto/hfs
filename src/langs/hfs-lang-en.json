@@ -214,7 +214,7 @@
 
         "Yes": "Yes",
         "No":  "No",
-        "esc_again": "Press ESC twice to close",
+        "esc_again": "Press Esc again to close",
         "insufficient storage": "insufficient storage",
         "Account disabled": "Account disabled",
         "upload_name": "Upload with new name",

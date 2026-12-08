@@ -2,6 +2,7 @@
     "author": "Uwe Wennmann",
     "version": 0.1,
     "translate": {
+        "Multiple extractions": "Mehrere Entpackvorgänge",
         "Extract": "Entpacken",
         "Extractions": "Entpackvorgänge",
         "Destination folder": "Zielordner",
@@ -200,7 +201,7 @@
 
         "Yes": "Ja",
         "No":  "Nein",
-        "esc_again": "Drucken Sie ESC zwei Mal, um das Fenster zu schließen.",
+        "esc_again": "Zum Schließen erneut Esc drücken",
         "insufficient storage": "nicht genügend Speicherplatz",
         "Account disabled": "Konto deaktiviert",
         "upload_name": "Mit neuem Namen hochladen",

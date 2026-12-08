@@ -3,6 +3,7 @@
     "author": "thenoppy12 (Nguyễn Văn Ngu)",
     "version": 3.1,
     "translate": {
+        "Multiple extractions": "Nhiều tác vụ giải nén",
         "Extract": "Giải nén",
         "Extractions": "Các tác vụ giải nén",
         "Destination folder": "Thư mục đích",
@@ -158,7 +159,7 @@
         "showHelp_F_body": "full màn",
         "Destination": "Đến",
         "in_queue": "{n} ở hàng chờ",
-        "enter_comment": "Nhập comment...",
+        "enter_comment": "Nhận xét cho {name}",
         "Comment": "Ghi comment:",
         "upload_dd_hint": "Có thể upload file = kéo thả lên đây:",
         "Upload not available": "Upload không có sẵn",
@@ -215,7 +216,7 @@
 
         "Yes": "Có",
         "No":  "Không",
-        "esc_again": "Nhấn ESC hai lần để đóng",
+        "esc_again": "Nhấn Esc lần nữa để đóng",
         "insufficient storage": "không đủ dung lượng",
         "Account disabled": "Tài khoản đã bị vô hiệu hóa",
         "upload_name": "Tải lên với tên mới",

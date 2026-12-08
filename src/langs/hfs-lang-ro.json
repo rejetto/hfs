@@ -2,6 +2,7 @@
     "author": "<0x1g3n>",
     "version": 1.0,
     "translate": {
+        "Multiple extractions": "Mai multe extrageri",
         "Extract": "Extrage",
         "Extractions": "Extrageri",
         "Destination folder": "Dosar de destinație",
@@ -210,7 +211,7 @@
 
         "Yes": "Da",
         "No":  "Nu",
-        "esc_again": "Apasa ESC de doua ori pentru a inchide",
+        "esc_again": "Apasă din nou Esc pentru a închide",
         "insufficient storage": "spațiu de stocare insuficient",
         "Account disabled": "Cont dezactivat",
         "upload_name": "Încărcați cu un nume nou",

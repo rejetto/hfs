@@ -2,6 +2,7 @@
     "author": "Mefistofell, SanokKule, ItsNeverLight",
     "version": 2.71,
     "translate": {
+        "Multiple extractions": "Несколько операций распаковки",
         "Extract": "Распаковать",
         "Extractions": "Распаковки",
         "Destination folder": "Папка назначения",
@@ -189,7 +190,7 @@
         
         "clipboard": "Буфер обмена ({content})",
         "to_clipboard_source_tooltip": "Перейти в папку где находится содержимое из буфера обмена",
-        "more_items": "Ещё {rest} элементов",
+        "more_items": "Ещё {n,plural,one{# элемент} few{# элемента} many{# элементов} other{# элемента}}",
         "Show details": "Показать детали",
         "upload_conflict": "уже существует",
         "Logged in": "Вход выполнен",
@@ -213,7 +214,7 @@
 
         "Yes": "Да",
         "No":  "Нет",
-        "esc_again": "Нажмите ESC дважды для закрытия",
+        "esc_again": "Нажмите Esc ещё раз, чтобы закрыть",
         "insufficient storage": "недостаточно места",
         "Account disabled": "Учетная запись отключена",
         "upload_name": "Загрузить под новым именем",

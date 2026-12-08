@@ -2,6 +2,7 @@
     "author": "Eidy Estupiñan Varona, Arturo Fernández Rivas",
     "version": 1.3,
     "translate": {
+        "Multiple extractions": "Varias extracciones",
         "Extract": "Extraer",
         "Extractions": "Extracciones",
         "Destination folder": "Carpeta de destino",
@@ -73,7 +74,7 @@
         "Create folder": "Crear carpeta",
         "Pick files": "Seleccionar archivo",
         "Pick folder": "Seleccionar carpeta",
-        "ready_to_upload": "{n,plural,one{# archivo} other{# archivos}}, {size}, listo para subir",
+        "ready_to_upload": "{n,plural,one{# archivo listo para subir} other{# archivos listos para subir}} ({size})",
         "Send": "Enviar",
         "Clear": "Limpiar",
         "failed_upload": "No se puede subir {name}",
@@ -214,7 +215,7 @@
 
         "Yes": "Si",
         "No":  "No",
-        "esc_again": "Presione ESC dos veces para cerrar",
+        "esc_again": "Pulsa Esc de nuevo para cerrar",
         "insufficient storage": "almacenamiento insuficiente",
         "Account disabled": "Cuenta deshabilitada",
         "upload_name": "Subir con nuevo nombre",

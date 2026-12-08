@@ -23,9 +23,9 @@ export async function suggestMakingCert(onSaved?: (saved: object) => void) {
             onClose: resolve,
             Content: () => h(Box, { sx: { p: 1, lineHeight: 1.5 } },
                 h(Box, {}, t`HTTPS needs a certificate to work.`),
-                h(Box, {}, t`We suggest you to `, h(InLink, { to: '/internet' }, t`get a free but proper certificate`), '.'),
-                h(Box, {}, t`If you don't have a domain `, h(LinkBtn, { onClick: makeCertAndSave }, t`make a self-signed certificate`),
-                    t` but that `, wikiLink('HTTPS#certificate', t` won't be perfect`), '.' ),
+                h(Box, {}, h(InLink, { to: '/internet' }, t`Get a free certificate trusted by browsers`)),
+                h(Box, {}, h(LinkBtn, { onClick: makeCertAndSave }, t`Create a self-signed certificate`),
+                    ' (', wikiLink('HTTPS#certificate', t`Why browsers may warn visitors`), ')'),
             )
         })
 

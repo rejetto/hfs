@@ -21,8 +21,8 @@
   - text: See this item in the list.
   - link "More help.":
     - /url: https://github.com/rejetto/hfs/wiki/Permissions
-- switch "Open in new browser"
-- text: Open in new browser Comment
+- switch "Open in a new tab or window"
+- text: Open in a new tab or window Comment
 - textbox "Comment"
 - button "ctrl + enter": Apply
 - button "Cut"

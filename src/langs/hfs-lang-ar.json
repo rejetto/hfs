@@ -2,6 +2,7 @@
     "author": "Hussein M. Alghazal (hmg3099)",
     "version": 1.0,
     "translate": {
+        "Multiple extractions": "عمليات استخراج متعددة",
         "Extract": "استخراج",
         "Extractions": "عمليات الاستخراج",
         "Destination folder": "مجلد الوجهة",
@@ -210,7 +211,7 @@
 
         "Yes": "نعم",
         "No":  "لا",
-        "esc_again": "انقر على ESC ثانية لاغلاق",
+        "esc_again": "اضغط على Esc مرة أخرى للإغلاق",
         "insufficient storage": "مساحة تخزين غير كافية",
         "Account disabled": "تم تعطيل الحساب",
         "upload_name": "تحميل بالاسم الجديد",

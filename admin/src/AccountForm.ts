@@ -108,7 +108,7 @@ export default function AccountForm({ account, done, groups, addToBar, reload }:
                             sx: { verticalAlign: 'text-top' }
                         }),
                 ),
-            isGroup && h(Alert, { severity: 'info' }, t`group_add_members_hint`),
+            isGroup && h(Alert, { severity: 'info' }, t('group_add_members_hint', { field: t`Inherit from groups` })),
             { k: 'belongs', comp: MultiSelectField, label: t`Inherit from groups`, options: belongsOptions, sm: 6, lg: 4,
                 helperText: [
                     t`Specify groups to inherit permissions from.`,
