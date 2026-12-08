@@ -147,6 +147,12 @@ describe('http utilities', () => {
 })
 
 describe('languages', () => {
+    test('plural forms preserve commas in move results', () => {
+        const { t } = i18nFromTranslations({ en: require('../src/langs/hfs-lang-en.json') })
+        assert.equal(t('move_results', { good: 2, bad: 0 }), '2 moved')
+        assert.equal(t('move_results', { good: 2, bad: 3 }), '2 moved, 3 failed')
+    })
+
     test('translation state changes apply immediately', () => {
         const i18n = i18nFromTranslations({
             it: { translate: { hello: 'ciao' } },

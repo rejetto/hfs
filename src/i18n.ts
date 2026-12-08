@@ -63,11 +63,13 @@ export function i18nFromTranslations(translations: Record<string, any>, embedded
         }
         return Array.from(tokenizer(found)).map(([s,inside]) => {
             if (!inside) return s
-            const [k,cmd,rest] = s.split(',').map(x => x.trim())
+            // commas after the command belong to its text, including punctuation inside plural forms
+            const [key = '', command, ...args] = s.split(',')
+            const k = key.trim()
             if (!params) throw "missing params on " + keys[0]
             const v = k && params[k]
-            if (cmd === 'plural' && rest)
-                return plural(v, rest)
+            if (command?.trim() === 'plural' && args.length)
+                return plural(v, args.join(','))
             return v || v === 0 ? v : ''
         }).join('')
 
