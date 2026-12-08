@@ -991,7 +991,7 @@ test('frontend-admin', async ({ page }) => {
       - text: Folders first
       - checkbox "Numeric names"
       - text: "Numeric names Tiles mode: off"
-      - slider "Tiles mode": "0"
+      - slider "Tiles mode:": "0"
       - combobox:
         - 'option "theme: auto" [selected]'
         - 'option "theme: light"'
