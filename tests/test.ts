@@ -4543,10 +4543,12 @@ describe('after-login', () => {
             await req(physicalUri, 404, { method: 'delete', ...ownerReq })()
             if (readFileSync(destPath, 'utf8') !== 'replacement')
                 throw Error('stale alias ownership deleted another uploader\'s file')
-            await req(displayUri, 200, {
+            const shadow = await req(displayUri, 200, {
                 method: 'PUT', body: 'shadow', ...ownerReq,
                 headers: { 'content-length': '6', 'user-agent': WEBDAV_UA },
             })()
+            if (shadow.publicName !== null)
+                throw Error('upload returned a link to a different file')
             await req(displayUri, 401, {
                 method: 'PUT', body: 'attack', ...ownerReq,
                 headers: { 'content-length': '6', 'user-agent': WEBDAV_UA },

@@ -252,7 +252,10 @@ async function loginAndOpenUpload(page: Page) {
 for (const publicName of [undefined, 'public #1.txt'])
     test('Copy links uses the public upload folder and ' + (publicName ? 'the VFS alias' : 'the final filename'), async ({ page }) => {
         await loginAndOpenUpload(page)
-        await pasteFiles(page, ['report.txt'])
+        await pasteFiles(page, ['shadow.txt', 'report.txt'])
+        await page.route('**/shadow.txt?*', route => route.fulfill({
+            json: { uri: '/domain-root/for-admins/upload/shadow.txt', publicName: null },
+        }))
         await page.route('**/report.txt?*', route => route.fulfill({
             json: { uri: '/domain-root/for-admins/upload/report%20(1).txt', publicName },
         }))

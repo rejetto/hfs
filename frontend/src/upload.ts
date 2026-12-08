@@ -323,15 +323,16 @@ export function UploadStatus({ snapshot, ...props }: { snapshot?: INTERNAL_Snaps
     const msgErrors = errors.length > 0 && t('upload_errors', { n: errors.length })
     const msg = [msgDone, msgInterrupted, msgErrors].filter(Boolean).join(' – ')
     if (!msg) return null
+    const linkable = done.filter(x => x.response?.uri && x.response.publicName !== null)
     const sep = h('span', { className: 'horiz-sep' }, ' – ')
     return h('div', { className: 'upload-status', style: { ...props } },
         msg, sep, h(Btn, { label: t`Show details`, asText: true, onClick: showDetails }),
-        sep, h(Btn, {
+        linkable.length > 0 && sep, linkable.length > 0 && h(Btn, {
             label: t`copy_links`,
             asText: true,
             successFeedback: true,
             async onClick() {
-                await copyTextToClipboard(done.map(x => location.origin + x.publicDir + '/'
+                await copyTextToClipboard(linkable.map(x => location.origin + x.publicDir + '/'
                     + (x.response.publicName ? pathEncode(x.response.publicName) : basename(x.response.uri))).join('\n'))
                 operationSuccessful()
             }

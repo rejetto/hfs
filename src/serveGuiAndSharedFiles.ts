@@ -106,7 +106,16 @@ export const serveSharedFiles: Koa.Middleware = async (ctx, next) => {
                 const name = basename(source)
                 const publicName = getVirtualName(name, folder, source)
                 // keep the original URI for upload clients that use the physical name
-                ctx.body = { uri, publicName: publicName !== name ? publicName : undefined }
+                const result: { uri: string, publicName?: string | null } = { uri }
+                if (publicName !== name)
+                    result.publicName = publicName
+                if (folder.rename || folder.children?.length) {
+                    const publicUri = enforceFinal('/', folderUri) + pathEncode(publicName)
+                    // a display name can resolve to a different file that shadows this upload
+                    if (!await getNodeMatchingSource(publicUri, ctx, source))
+                        result.publicName = null
+                }
+                ctx.body = result
             }
             else if (ctx.status === 404) // nodejs already sent 400, but koa ignores it (ctx.headersSent is false and ctx.status is 404), so we adjust koa state to have correct data in the log
                 ctx.status = 400
