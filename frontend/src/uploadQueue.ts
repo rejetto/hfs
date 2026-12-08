@@ -1,7 +1,7 @@
 import {
     HTTP_CONFLICT, HTTP_MESSAGES, HTTP_PAYLOAD_TOO_LARGE, HTTP_RANGE_NOT_SATISFIABLE, HTTP_INSUFFICIENT_STORAGE,
     HTTP_PRECONDITION_FAILED, UPLOAD_TEMP_HASH, MTIME_CHECK, UPLOAD_KEEP_ALIVE_SECONDS,
-    buildUrlQueryString, getHFS, pathEncode, pendingPromise, prefix, randomId, tryJson, wait, with_,
+    buildUrlQueryString, dirname, getHFS, pathEncode, pendingPromise, prefix, randomId, tryJson, wait, with_,
 } from '@hfs/shared'
 import { apiCall } from '@hfs/shared/api'
 import type { keepUploadAlive } from '../../src/upload'
@@ -17,7 +17,7 @@ const { t } = i18n
 
 export interface ToUpload { file: File, comment?: string, path: string, error?: string }
 export const uploadState = proxy<{
-    done: (ToUpload & { response?: any })[] // res will contain the response from the server,
+    done: (ToUpload & { publicDir: string, response?: any })[] // res will contain the response from the server,
     doneByte: number
     errors: ToUpload[]
     interrupted: ToUpload[]
@@ -169,7 +169,8 @@ export async function startUpload(toUpload: ToUpload, to: string, resume=0, exis
                         resume += splitSize
                         if (resume < fullSize) return // go on with the next chunk
                     }
-                    uploadState.done.push({ ...toUpload, response: tryJson(req.responseText) })
+                    // the request directory already includes the public proxy prefix and excludes the domain root
+                    uploadState.done.push({ ...toUpload, publicDir: dirname(uriPath), response: tryJson(req.responseText) })
                     uploadState.doneByte += toUpload!.file.size
                     reloadOnClose = true
                 }

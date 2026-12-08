@@ -5,7 +5,7 @@ import { Btn, Flex, FlexV, iconBtn, Select, Spinner } from './components'
 import {
     basename, formatBytes, formatPerc, hIcon, useIsMobile, newDialog, selectFiles, working, workingWith, copyTextToClipboard,
     HTTP_CONFLICT, formatSpeed, getHFS, onlyTruthy, closeDialog, prefix, operationSuccessful, pathEncode,
-    getPrefixUrl, HTTP_NOT_FOUND, dirname, UPLOAD_TEMP_PREFIX,
+    HTTP_NOT_FOUND, dirname, UPLOAD_TEMP_PREFIX,
 } from './misc'
 import _ from 'lodash'
 import { INTERNAL_Snapshot, proxy, ref, useSnapshot } from 'valtio'
@@ -331,7 +331,7 @@ export function UploadStatus({ snapshot, ...props }: { snapshot?: INTERNAL_Snaps
             asText: true,
             successFeedback: true,
             async onClick() {
-                await copyTextToClipboard(done.map(x => location.origin + getPrefixUrl() + x.response.uri).join('\n'))
+                await copyTextToClipboard(done.map(x => location.origin + x.publicDir + '/' + basename(x.response.uri)).join('\n'))
                 operationSuccessful()
             }
         }),
