@@ -249,19 +249,20 @@ async function loginAndOpenUpload(page: Page) {
     await page.getByRole('button', { name: 'Upload' }).click()
 }
 
-test('Copy links uses the public upload folder and the final filename', async ({ page }) => {
-    await loginAndOpenUpload(page)
-    await pasteFiles(page, ['report.txt'])
-    await page.route('**/report.txt?*', route => route.fulfill({
-        json: { uri: '/domain-root/for-admins/upload/report%20(1).txt' },
-    }))
-    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
-        value: { writeText: (text: string) => { document.body.dataset.copied = text } },
-    }))
-    await page.getByRole('button', { name: 'Send', exact: true }).click()
-    await page.getByText('Copy links', { exact: true }).click()
-    await expect(page.locator('body')).toHaveAttribute('data-copied', new URL('report%20(1).txt', page.url()).href)
-})
+for (const publicName of [undefined, 'public #1.txt'])
+    test('Copy links uses the public upload folder and ' + (publicName ? 'the VFS alias' : 'the final filename'), async ({ page }) => {
+        await loginAndOpenUpload(page)
+        await pasteFiles(page, ['report.txt'])
+        await page.route('**/report.txt?*', route => route.fulfill({
+            json: { uri: '/domain-root/for-admins/upload/report%20(1).txt', publicName },
+        }))
+        await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+            value: { writeText: (text: string) => { document.body.dataset.copied = text } },
+        }))
+        await page.getByRole('button', { name: 'Send', exact: true }).click()
+        await page.getByText('Copy links', { exact: true }).click()
+        await expect(page.locator('body')).toHaveAttribute('data-copied', new URL(publicName ? 'public%20%231.txt' : 'report%20(1).txt', page.url()).href)
+    })
 
 test('pasted files wait for Send and upload with Enter', async ({ page }) => {
     const names = [`paste-${randomUUID()}-caffè #%.txt`, `paste-${randomUUID()}.txt`]

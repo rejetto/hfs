@@ -331,7 +331,8 @@ export function UploadStatus({ snapshot, ...props }: { snapshot?: INTERNAL_Snaps
             asText: true,
             successFeedback: true,
             async onClick() {
-                await copyTextToClipboard(done.map(x => location.origin + x.publicDir + '/' + basename(x.response.uri)).join('\n'))
+                await copyTextToClipboard(done.map(x => location.origin + x.publicDir + '/'
+                    + (x.response.publicName ? pathEncode(x.response.publicName) : basename(x.response.uri))).join('\n'))
                 operationSuccessful()
             }
         }),

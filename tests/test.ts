@@ -4532,7 +4532,9 @@ describe('after-login', () => {
                 rename: { [physicalName]: displayName },
                 masks: { [displayName]: { can_delete: [otherUser] } },
             }, 200, adminReq)()
-            await reqUpload(physicalUri, x => x?.uri === physicalUri, 'owned', undefined, 0, ownerReq)()
+            const uploaded = await reqUpload(physicalUri, x => x?.uri === physicalUri && x.publicName === displayName,
+                'owned', undefined, 0, ownerReq)()
+            await req(folderUri + uploaded.publicName, { status: 200, cb: data => data === 'owned' }, ownerReq)()
             await reqUpload(physicalUri + '?existing=overwrite', x => x?.uri === physicalUri, 'updated', undefined, 0, ownerReq)()
             await req(displayUri, 200, { method: 'delete', ...otherReq })()
             await writeFile(sourcePath, 'replacement')
