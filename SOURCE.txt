@@ -1,10 +1,27 @@
-Corresponding source for HFS 3.5.0-alpha1
+Corresponding source for HFS 3.5.0-alpha2
 =====================================
 
 HFS source for this release:
-https://github.com/rejetto/hfs/tree/v3.5.0-alpha1
+https://github.com/rejetto/hfs/tree/v3.5.0-alpha2
 
 Exact JavaScript dependency source archives:
+@aws-sdk/client-route-53@3.1188.0: https://registry.npmjs.org/@aws-sdk/client-route-53/-/client-route-53-3.1188.0.tgz
+@aws-sdk/core@3.981.4: https://registry.npmjs.org/@aws-sdk/core/-/core-3.981.4.tgz
+@aws-sdk/credential-provider-env@3.972.88: https://registry.npmjs.org/@aws-sdk/credential-provider-env/-/credential-provider-env-3.972.88.tgz
+@aws-sdk/credential-provider-http@3.972.91: https://registry.npmjs.org/@aws-sdk/credential-provider-http/-/credential-provider-http-3.972.91.tgz
+@aws-sdk/credential-provider-ini@3.973.35: https://registry.npmjs.org/@aws-sdk/credential-provider-ini/-/credential-provider-ini-3.973.35.tgz
+@aws-sdk/credential-provider-login@3.972.96: https://registry.npmjs.org/@aws-sdk/credential-provider-login/-/credential-provider-login-3.972.96.tgz
+@aws-sdk/credential-provider-node@3.972.102: https://registry.npmjs.org/@aws-sdk/credential-provider-node/-/credential-provider-node-3.972.102.tgz
+@aws-sdk/credential-provider-process@3.972.88: https://registry.npmjs.org/@aws-sdk/credential-provider-process/-/credential-provider-process-3.972.88.tgz
+@aws-sdk/credential-provider-sso@3.973.32: https://registry.npmjs.org/@aws-sdk/credential-provider-sso/-/credential-provider-sso-3.973.32.tgz
+@aws-sdk/credential-provider-web-identity@3.972.94: https://registry.npmjs.org/@aws-sdk/credential-provider-web-identity/-/credential-provider-web-identity-3.972.94.tgz
+@aws-sdk/middleware-sdk-route53@3.972.30: https://registry.npmjs.org/@aws-sdk/middleware-sdk-route53/-/middleware-sdk-route53-3.972.30.tgz
+@aws-sdk/nested-clients@3.998.7: https://registry.npmjs.org/@aws-sdk/nested-clients/-/nested-clients-3.998.7.tgz
+@aws-sdk/signature-v4-multi-region@3.996.53: https://registry.npmjs.org/@aws-sdk/signature-v4-multi-region/-/signature-v4-multi-region-3.996.53.tgz
+@aws-sdk/token-providers@3.1188.0: https://registry.npmjs.org/@aws-sdk/token-providers/-/token-providers-3.1188.0.tgz
+@aws-sdk/types@3.975.2: https://registry.npmjs.org/@aws-sdk/types/-/types-3.975.2.tgz
+@aws-sdk/xml-builder@3.972.45: https://registry.npmjs.org/@aws-sdk/xml-builder/-/xml-builder-3.972.45.tgz
+@aws/lambda-invoke-store@0.3.0: https://registry.npmjs.org/@aws/lambda-invoke-store/-/lambda-invoke-store-0.3.0.tgz
 @babel/code-frame@7.29.7: https://registry.npmjs.org/@babel/code-frame/-/code-frame-7.29.7.tgz
 @babel/generator@7.29.8: https://registry.npmjs.org/@babel/generator/-/generator-7.29.8.tgz
 @babel/helper-globals@7.29.7: https://registry.npmjs.org/@babel/helper-globals/-/helper-globals-7.29.7.tgz
@@ -69,16 +86,24 @@ Exact JavaScript dependency source archives:
 @rejetto/acme-client@1.0.0: https://registry.npmjs.org/@rejetto/acme-client/-/acme-client-1.0.0.tgz
 @rejetto/kvstorage@0.18.1: https://registry.npmjs.org/@rejetto/kvstorage/-/kvstorage-0.18.1.tgz
 @rejetto/nat-upnp@2.1.4: https://registry.npmjs.org/@rejetto/nat-upnp/-/nat-upnp-2.1.4.tgz
+@smithy/core@3.42.0: https://registry.npmjs.org/@smithy/core/-/core-3.42.0.tgz
+@smithy/credential-provider-imds@4.6.0: https://registry.npmjs.org/@smithy/credential-provider-imds/-/credential-provider-imds-4.6.0.tgz
+@smithy/fetch-http-handler@5.8.1: https://registry.npmjs.org/@smithy/fetch-http-handler/-/fetch-http-handler-5.8.1.tgz
+@smithy/node-http-handler@4.14.2: https://registry.npmjs.org/@smithy/node-http-handler/-/node-http-handler-4.14.2.tgz
+@smithy/signature-v4@5.7.6: https://registry.npmjs.org/@smithy/signature-v4/-/signature-v4-5.7.6.tgz
+@smithy/types@4.21.0: https://registry.npmjs.org/@smithy/types/-/types-4.21.0.tgz
 @types/parse-json@4.0.0: https://registry.npmjs.org/@types/parse-json/-/parse-json-4.0.0.tgz
 @types/prop-types@15.7.15: https://registry.npmjs.org/@types/prop-types/-/prop-types-15.7.15.tgz
 @types/react-transition-group@4.4.12: https://registry.npmjs.org/@types/react-transition-group/-/react-transition-group-4.4.12.tgz
 @types/react@18.3.31: https://registry.npmjs.org/@types/react/-/react-18.3.31.tgz
 accepts@1.3.8: https://registry.npmjs.org/accepts/-/accepts-1.3.8.tgz
+accepts@1.3.9: https://registry.npmjs.org/accepts/-/accepts-1.3.9.tgz
 ansi-styles@4.3.0: https://registry.npmjs.org/ansi-styles/-/ansi-styles-4.3.0.tgz
 anynum@1.0.1: https://registry.npmjs.org/anynum/-/anynum-1.0.1.tgz
 babel-plugin-macros@3.1.0: https://registry.npmjs.org/babel-plugin-macros/-/babel-plugin-macros-3.1.0.tgz
 base64-js@1.5.1: https://registry.npmjs.org/base64-js/-/base64-js-1.5.1.tgz
 bluebird@3.7.2: https://registry.npmjs.org/bluebird/-/bluebird-3.7.2.tgz
+bowser@2.15.1: https://registry.npmjs.org/bowser/-/bowser-2.15.1.tgz
 braces@3.0.3: https://registry.npmjs.org/braces/-/braces-3.0.3.tgz
 buffer-crc32@1.0.0: https://registry.npmjs.org/buffer-crc32/-/buffer-crc32-1.0.0.tgz
 buffer@5.7.1: https://registry.npmjs.org/buffer/-/buffer-5.7.1.tgz
@@ -133,7 +158,6 @@ fill-range@7.1.1: https://registry.npmjs.org/fill-range/-/fill-range-7.1.1.tgz
 find-process@2.1.1: https://registry.npmjs.org/find-process/-/find-process-2.1.1.tgz
 find-root@1.1.0: https://registry.npmjs.org/find-root/-/find-root-1.1.0.tgz
 fresh@0.5.2: https://registry.npmjs.org/fresh/-/fresh-0.5.2.tgz
-fs-extra@11.3.0: https://registry.npmjs.org/fs-extra/-/fs-extra-11.3.0.tgz
 fs-extra@11.3.1: https://registry.npmjs.org/fs-extra/-/fs-extra-11.3.1.tgz
 fswin@3.25.1108: https://registry.npmjs.org/fswin/-/fswin-3.25.1108.tgz
 function-bind@1.1.2: https://registry.npmjs.org/function-bind/-/function-bind-1.1.2.tgz
@@ -169,7 +193,6 @@ js-sha512@0.8.0: https://registry.npmjs.org/js-sha512/-/js-sha512-0.8.0.tgz
 js-tokens@4.0.0: https://registry.npmjs.org/js-tokens/-/js-tokens-4.0.0.tgz
 jsesc@3.1.0: https://registry.npmjs.org/jsesc/-/jsesc-3.1.0.tgz
 json-parse-even-better-errors@2.3.1: https://registry.npmjs.org/json-parse-even-better-errors/-/json-parse-even-better-errors-2.3.1.tgz
-jsonfile@6.1.0: https://registry.npmjs.org/jsonfile/-/jsonfile-6.1.0.tgz
 jsonfile@6.2.1: https://registry.npmjs.org/jsonfile/-/jsonfile-6.2.1.tgz
 keygrip@1.1.0: https://registry.npmjs.org/keygrip/-/keygrip-1.1.0.tgz
 koa-compose@4.1.0: https://registry.npmjs.org/koa-compose/-/koa-compose-4.1.0.tgz
@@ -199,6 +222,7 @@ mime-types@3.0.2: https://registry.npmjs.org/mime-types/-/mime-types-3.0.2.tgz
 minimist@1.2.8: https://registry.npmjs.org/minimist/-/minimist-1.2.8.tgz
 ms@2.1.3: https://registry.npmjs.org/ms/-/ms-2.1.3.tgz
 negotiator@0.6.3: https://registry.npmjs.org/negotiator/-/negotiator-0.6.3.tgz
+negotiator@0.6.5: https://registry.npmjs.org/negotiator/-/negotiator-0.6.5.tgz
 negotiator@1.0.0: https://registry.npmjs.org/negotiator/-/negotiator-1.0.0.tgz
 negotiator@1.1.0: https://registry.npmjs.org/negotiator/-/negotiator-1.1.0.tgz
 node-forge@1.4.4: https://registry.npmjs.org/node-forge/-/node-forge-1.4.4.tgz
@@ -257,12 +281,12 @@ supports-color@7.2.0: https://registry.npmjs.org/supports-color/-/supports-color
 supports-preserve-symlinks-flag@1.0.0: https://registry.npmjs.org/supports-preserve-symlinks-flag/-/supports-preserve-symlinks-flag-1.0.0.tgz
 to-regex-range@5.0.1: https://registry.npmjs.org/to-regex-range/-/to-regex-range-5.0.1.tgz
 toidentifier@1.0.1: https://registry.npmjs.org/toidentifier/-/toidentifier-1.0.1.tgz
+tslib@2.9.1: https://registry.npmjs.org/tslib/-/tslib-2.9.1.tgz
 tsscmp@1.0.6: https://registry.npmjs.org/tsscmp/-/tsscmp-1.0.6.tgz
 tssrp6a@3.0.0: https://registry.npmjs.org/tssrp6a/-/tssrp6a-3.0.0.tgz
 type-is@2.0.1: https://registry.npmjs.org/type-is/-/type-is-2.0.1.tgz
 type-is@2.1.0: https://registry.npmjs.org/type-is/-/type-is-2.1.0.tgz
 universalify@2.0.1: https://registry.npmjs.org/universalify/-/universalify-2.0.1.tgz
-unzipper@0.12.3: https://registry.npmjs.org/unzipper/-/unzipper-0.12.3.tgz
 unzipper@0.12.5: https://registry.npmjs.org/unzipper/-/unzipper-0.12.5.tgz
 use-sync-external-store@1.2.0: https://registry.npmjs.org/use-sync-external-store/-/use-sync-external-store-1.2.0.tgz
 use-sync-external-store@1.7.0: https://registry.npmjs.org/use-sync-external-store/-/use-sync-external-store-1.7.0.tgz
@@ -273,6 +297,7 @@ valtio@1.13.2: https://registry.npmjs.org/valtio/-/valtio-1.13.2.tgz
 vary@1.1.2: https://registry.npmjs.org/vary/-/vary-1.1.2.tgz
 wouter@3.13.0: https://registry.npmjs.org/wouter/-/wouter-3.13.0.tgz
 ws@8.23.1: https://registry.npmjs.org/ws/-/ws-8.23.1.tgz
+ws@8.23.2: https://registry.npmjs.org/ws/-/ws-8.23.2.tgz
 xml-naming@0.3.0: https://registry.npmjs.org/xml-naming/-/xml-naming-0.3.0.tgz
 xml-naming@0.3.1: https://registry.npmjs.org/xml-naming/-/xml-naming-0.3.1.tgz
 xxhashjs@0.2.2: https://registry.npmjs.org/xxhashjs/-/xxhashjs-0.2.2.tgz

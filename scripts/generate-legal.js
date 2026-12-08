@@ -128,6 +128,9 @@ function packageLicense({ dir, packageJson }) {
         packageJson.author && `Author: ${typeof packageJson.author === 'string' ? packageJson.author : JSON.stringify(packageJson.author)}`,
         packageJson.repository && `Repository: ${typeof packageJson.repository === 'string' ? packageJson.repository : packageJson.repository.url}`,
     ].filter(Boolean).join('\n')
+    // internal AWS packages omit the shared SDK license that ships with the Route 53 client
+    if (packageJson.license === 'Apache-2.0' && packageJson.repository?.url === 'https://github.com/aws/aws-sdk-js-v3.git')
+        return attribution + '\n\n' + fs.readFileSync(require.resolve('@aws-sdk/client-route-53/LICENSE'), 'utf8')
     if (packageJson.license === 'MIT') return attribution + '\n\n' + mitLicense
     if (packageJson.license === 'Unlicense') return attribution + '\n\n' + unlicense
     throw Error(`no license text found for ${packageJson.name}@${packageJson.version}`)
