@@ -155,6 +155,8 @@ export function apiEvents(cmd: string, params: Dict, cb:EventHandler) {
     const endpoint = getPrefixUrl() + API_URL + cmd
     const url = new URL(endpoint + buildUrlQueryString({ ...params, _hfs_page: location.pathname }), location.href)
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+    // keep plugin listeners across reconnects; Firefox 52 cannot construct EventTarget directly
+    const listeners = document.createDocumentFragment()
     let source: WebSocket | EventSource
     let opened = false
     let closed = false
@@ -163,6 +165,8 @@ export function apiEvents(cmd: string, params: Dict, cb:EventHandler) {
     let retry: ReturnType<typeof setTimeout>
     connect()
     return {
+        addEventListener: listeners.addEventListener.bind(listeners),
+        removeEventListener: listeners.removeEventListener.bind(listeners),
         OPEN: WebSocket.OPEN,
         CLOSED: WebSocket.CLOSED,
         get readyState() { return readyState },
@@ -182,7 +186,7 @@ export function apiEvents(cmd: string, params: Dict, cb:EventHandler) {
         source.onerror = err => {
             if (closed || !opened) return
             failed = true
-            cb('error', err)
+            reportError(err)
         }
         source.onclose = event => {
             if (closed) return
@@ -194,7 +198,7 @@ export function apiEvents(cmd: string, params: Dict, cb:EventHandler) {
                 cb('closed')
             }
             else {
-                if (!failed) cb('error', event)
+                if (!failed) reportError(event)
                 // callers may close explicitly to manage their own snapshot/retry policy
                 if (!closed) retry = setTimeout(connect, 1000)
             }
@@ -209,7 +213,7 @@ export function apiEvents(cmd: string, params: Dict, cb:EventHandler) {
         events.onerror = err => {
             if (closed) return
             readyState = events.readyState === EventSource.CONNECTING ? WebSocket.CONNECTING : WebSocket.CLOSED
-            cb('error', err)
+            reportError(err)
         }
         events.onmessage = event => {
             if (closed) return
@@ -227,10 +231,19 @@ export function apiEvents(cmd: string, params: Dict, cb:EventHandler) {
         opened = true
         readyState = WebSocket.OPEN
         cb('connected')
+        listeners.dispatchEvent(new Event('open'))
     }
 
-    function message({ data }: MessageEvent) {
+    function reportError(event: Event) {
+        cb('error', event)
+        listeners.dispatchEvent(new Event('error'))
+    }
+
+    function message(event: MessageEvent) {
+        const { data: raw, origin, lastEventId } = event
+        let data = raw
         if (closed) return
+        listeners.dispatchEvent(new MessageEvent('message', { data, origin, lastEventId }))
         try { data = JSON.parse(data) }
         catch { return cb('string', data) }
         cb('msg', data)

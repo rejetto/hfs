@@ -32,11 +32,16 @@ test('notification abstractions reconnect after interruption and stop after expl
     await page.evaluate(async () => {
         Object.assign(window, { received: [] })
         const source = await HFS.getNotifications('reconnect-probe', (_name: string, data: unknown) => (window as any).received.push(data))
+        const received = (window as any).received
+        const removed = () => received.push('removed')
+        source.addEventListener('open', removed)
+        source.removeEventListener('open', removed)
+        source.addEventListener('open', () => received.push('open'))
         Object.assign(window, { notificationSource: source })
     })
     await expect.poll(() => page.evaluate(() => (window as any).received)).toEqual([1])
     routes[0].close({ code: 1012 })
-    await expect.poll(() => page.evaluate(() => (window as any).received)).toEqual([1, 2])
+    await expect.poll(() => page.evaluate(() => (window as any).received)).toEqual([1, 'open', 2])
     await page.evaluate(() => (window as any).notificationSource.close())
     await page.waitForTimeout(1200)
     expect(routes).toHaveLength(2)
