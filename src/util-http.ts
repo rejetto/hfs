@@ -66,6 +66,7 @@ export interface XRequestOptions extends https.RequestOptions {
     proxy?: string // url format
     // very basic cookie store
     jar?: { [host: string]: { [cookieName: string]: string } }
+    hideQuery?: boolean // credentials in the query string must stay out of logs
     noRedirect?: boolean
     // throw for http-level errors. Default is true.
     httpThrow?: boolean
@@ -80,7 +81,7 @@ export declare namespace httpStream {
     let defaultProxy: string | undefined
     let defaultUA: string | undefined
 }
-export function httpStream(url: string, { body, proxy, jar, noRedirect, httpThrow=true, ...options }: XRequestOptions ={}, redirected: string[]=[]) {
+export function httpStream(url: string, { body, proxy, jar, noRedirect, hideQuery, httpThrow=true, ...options }: XRequestOptions ={}, redirected: string[]=[]) {
     const controller = new AbortController()
     options.signal ??= controller.signal
     options.localAddress ??= httpStream.defaultLocalAddress
@@ -129,7 +130,7 @@ export function httpStream(url: string, { body, proxy, jar, noRedirect, httpThro
 
         const proto = options.protocol === 'https:' ? https : http
         const req = proto.request(options, res => {
-            console.debug("HTTP responded", res.statusCode, "to", url)
+            console.debug("HTTP responded", res.statusCode, "to", hideQuery ? url.split('?', 1)[0] : url)
             if (hostJar) for (const entry of res.headers['set-cookie'] || []) {
                 const [, k, v] = /(.+?)=([^;]+)/.exec(entry) || []
                 if (!k) continue
@@ -148,7 +149,7 @@ export function httpStream(url: string, { body, proxy, jar, noRedirect, httpThro
                     : redirected.length > 20 ? fail('excessive http redirection')
                     : src.protocol === 'https:' && dest.protocol !== 'https:' ? fail('https-to-http is forbidden')
                     : resolve(httpStream(r, {
-                            httpThrow, jar, proxy,
+                            httpThrow, hideQuery, jar, proxy,
                             ..._.pick(options, ['agent', 'rejectUnauthorized', 'timeout']),
                             // forward some headers and exclude authorization if it's cross-origin
                             headers: options.headers && _.omit(options.headers, ['content-length', 'host', 'connection', 'transfer-encoding', sameOrigin ? '' : 'authorization']),

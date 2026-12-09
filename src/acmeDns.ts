@@ -1,6 +1,7 @@
 import { Resolver } from 'node:dns/promises'
 import { domainToASCII } from 'node:url'
 import { isIP } from 'node:net'
+import { acquireDnsLock, nativeDnsDrivers } from './acmeDnsProviders'
 import { createHash } from 'node:crypto'
 import { httpStream, readTextLimited } from './util-http'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -33,7 +34,7 @@ export interface AcmeDnsProvider {
 }
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 interface DnsRequest {
-    method: 'GET' | 'POST' | 'DELETE'
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE'
     path: string
     body?: Json
     expect?: [string, Json]
@@ -46,6 +47,8 @@ interface DnsRequest {
 // capture recordId during creation so a failing subsequent step can clean up the record
 export interface DnsRecipe {
     help_url?: string
+    response?: 'text'
+    shared_txt_suffix?: string
     driver: string
     config_version: number
     fields: Record<string, DnsField>
@@ -73,9 +76,10 @@ export function getDnsProviders(catalog: unknown) {
         try {
             if (!raw || typeof raw !== 'object' || !raw.providers || typeof raw.providers !== 'object')
                 throw Error("Invalid DNS provider catalog")
-            const recipe = raw as DnsRecipe
-            if (recipe.driver !== 'http-json1') continue
-            validateRecipe(recipe)
+            const native = nativeDnsDrivers.get(raw.driver)
+            const recipe: DnsRecipe = native ? { fields: native.fields, help_url: native.help_url, ...raw } : raw
+            if (!native && !['http-json1', 'http-2'].includes(recipe.driver)) continue
+            validateRecipe(recipe, Boolean(native))
             for (const [id, entry] of Object.entries(recipe.providers)) {
                 try {
                     if (!entry || typeof entry.endpoint !== 'string' || new URL(entry.endpoint).protocol !== 'https:')
@@ -84,7 +88,8 @@ export function getDnsProviders(catalog: unknown) {
                     providers.set(id, {
                         label: entry.label, config_version: recipe.config_version, fields: recipe.fields,
                         available: entry.enabled !== false, propagation_timeout: recipe.propagation_timeout, help_url: entry.help_url || recipe.help_url,
-                        present: (record, credentials) => presentHttpDns(recipe, entry.endpoint, record, credentials),
+                        present: (record, credentials) => native ? native.present(entry.endpoint, record, credentials)
+                            : presentHttpDns(recipe, entry.endpoint, record, credentials),
                     })
                 }
                 catch (error) { console.warn("Skipping DNS provider", id, error instanceof Error ? error.message : String(error)) }
@@ -104,21 +109,24 @@ export function dnsProviderInfo(catalog: unknown): DnsProviderInfo[] {
         id, label: p.label || id, config_version: p.config_version, fields: p.fields, available: p.available, help_url: p.help_url,
     })).sort((a, b) => a.label.localeCompare(b.label))
 }
-function validateRecipe(recipe: DnsRecipe) {
-    if (!Number.isInteger(recipe.config_version) || recipe.config_version < 1 || !recipe.fields || typeof recipe.fields !== 'object' || Array.isArray(recipe.fields)
+function validateRecipe(recipe: DnsRecipe, native: boolean) {
+    if (!Number.isInteger(recipe.config_version) || recipe.config_version < 1 || !recipe.fields || typeof recipe.fields !== 'object' || Array.isArray(recipe.fields)) throw Error("Invalid DNS recipe")
+    if (recipe.propagation_timeout !== undefined && (!Number.isInteger(recipe.propagation_timeout) || recipe.propagation_timeout <= 0))
+        throw Error("Invalid DNS propagation timeout")
+    for (const field of Object.values(recipe.fields))
+        if (!field || typeof field !== 'object' || field.label !== undefined && typeof field.label !== 'string'
+            || field.secret !== undefined && typeof field.secret !== 'boolean') throw Error("Invalid DNS field")
+    if (native) return
+    if (recipe.response !== undefined && recipe.response !== 'text'
+        || recipe.shared_txt_suffix !== undefined && (typeof recipe.shared_txt_suffix !== 'string' || !recipe.shared_txt_suffix)
         || !recipe.headers || typeof recipe.headers !== 'object' || Array.isArray(recipe.headers)
         || Object.values(recipe.headers).some(value => typeof value !== 'string')
         || !Array.isArray(recipe.create) || !recipe.create.length || !Array.isArray(recipe.remove) || !recipe.remove.length
         || recipe.prepare !== undefined && !Array.isArray(recipe.prepare)) throw Error("Invalid DNS recipe")
     if (recipe.auth !== undefined && recipe.auth !== 'ovh'
         && (!recipe.auth || typeof recipe.auth !== 'object' || typeof recipe.auth.basic !== 'string')) throw Error("Invalid DNS authentication")
-    if (recipe.propagation_timeout !== undefined && (!Number.isInteger(recipe.propagation_timeout) || recipe.propagation_timeout <= 0))
-        throw Error("Invalid DNS propagation timeout")
-    for (const field of Object.values(recipe.fields))
-        if (!field || typeof field !== 'object' || field.label !== undefined && typeof field.label !== 'string'
-            || field.secret !== undefined && typeof field.secret !== 'boolean') throw Error("Invalid DNS field")
     for (const step of [...recipe.prepare || [], ...recipe.create, ...recipe.remove])
-        if (!step || !['GET', 'POST', 'DELETE'].includes(step.method) || typeof step.path !== 'string'
+        if (!step || !['GET', 'POST', 'PUT', 'DELETE'].includes(step.method) || typeof step.path !== 'string'
             || !step.path.startsWith('/') || step.path.startsWith('//')
             || step.expect !== undefined && (!Array.isArray(step.expect) || step.expect.length !== 2 || typeof step.expect[0] !== 'string')
             || step.select !== undefined && (!step.select || typeof step.select !== 'object'
@@ -151,6 +159,26 @@ function expand(value: Json, variables: Record<string, Json>, url = false): Json
 }
 
 export async function presentHttpDns(recipe: DnsRecipe, endpoint: string, record: DnsRecord, credentials: DnsCredentials): Promise<DnsCleanup> {
+    if (!recipe.shared_txt_suffix) return runDnsRecipe(recipe, endpoint, record, credentials)
+    const suffix = '.' + recipe.shared_txt_suffix
+    const subname = record.name.endsWith(suffix) && record.name.slice(0, -suffix.length).split('.').pop()
+    // a CNAME target comes from DNS and the provider may interpret punctuation as a list separator
+    if (!subname || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(subname))
+        throw Error(`The challenge name must be under a hostname in ${recipe.shared_txt_suffix}`)
+
+    // all descendants of the registered hostname share one TXT until validation finishes
+    const release = await acquireDnsLock(subname + suffix)
+    try {
+        const cleanup = await runDnsRecipe(recipe, endpoint, { ...record, subname }, credentials)
+        return () => cleanup().finally(release)
+    }
+    catch (error) {
+        release()
+        throw error
+    }
+}
+
+async function runDnsRecipe(recipe: DnsRecipe, endpoint: string, record: DnsRecord & { subname?: string }, credentials: DnsCredentials): Promise<DnsCleanup> {
     // retain the recipe and credentials used to create the record until cleanup finishes
     recipe = structuredClone(recipe)
     credentials = { ...credentials }
@@ -180,7 +208,7 @@ export async function presentHttpDns(recipe: DnsRecipe, endpoint: string, record
             // avoid exposing raw response bodies; OVH diagnostic fields are redacted below
             const response = await httpStream(url.href, {
                 method: step.method, headers, body,
-                timeout: 20_000, noRedirect: true, httpThrow: false,
+                timeout: 20_000, noRedirect: true, httpThrow: false, hideQuery: true,
             }).catch((error: NodeJS.ErrnoException) => {
                 throw Error(`DNS API connection failed (${error.code || 'network error'})`)
             })
@@ -204,8 +232,11 @@ export async function presentHttpDns(recipe: DnsRecipe, endpoint: string, record
                     throw Error(`DNS API returned HTTP ${response.statusCode || 'unknown'} (${step.method} ${url.hostname} ${step.path})${detail ? ': ' + detail : ''}`)
                 }
                 if ('error' in body) throw Error("DNS API response exceeds 1 MB")
-                try { data = body.text ? JSON.parse(body.text) : null }
-                catch { throw Error("DNS API returned invalid JSON") }
+                if (recipe.response === 'text') data = body.text.trim()
+                else {
+                    try { data = body.text ? JSON.parse(body.text) : null }
+                    catch { throw Error("DNS API returned invalid JSON") }
+                }
             }
             finally { response.destroy() }
             if (step.select) {
@@ -215,7 +246,7 @@ export async function presentHttpDns(recipe: DnsRecipe, endpoint: string, record
                 if (selected.length !== 1) throw Error("DNS zone missing or ambiguous")
                 data = selected[0]!
             }
-            if (step.expect && property(data, step.expect[0]) !== step.expect[1]) throw Error("DNS API rejected the request")
+            if (step.expect && property(data, step.expect[0]) !== expand(step.expect[1], vars)) throw Error("DNS API rejected the request")
             for (const [key, path] of Object.entries(step.capture || {})) vars[key] = property(data, path)
         }
     }

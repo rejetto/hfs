@@ -9,7 +9,7 @@ import { presentHttpDns, DnsRecipe } from '../src/acmeDns'
 
 test('additional DNS catalog providers preserve records and authenticate HTTP requests', async t => {
     const recipes: DnsRecipe[] = JSON.parse(readFileSync(resolve(__dirname, '../central.json'), 'utf8')).acmeDns
-        .filter((r: DnsRecipe) => !('Cloudflare' in r.providers) && !('DigitalOcean' in r.providers))
+        .filter((r: DnsRecipe) => r.driver === 'http-json1' && !('Cloudflare' in r.providers) && !('DigitalOcean' in r.providers))
     for (const recipe of recipes) for (const provider of Object.keys(recipe.providers)) await t.test(provider, async () => {
         const ovh = provider.startsWith('OVHcloud')
         const records = new Map([['old', 'preexisting']])
@@ -116,5 +116,157 @@ test('additional DNS catalog providers preserve records and authenticate HTTP re
             assert.deepEqual(failures,[])
         }
         finally { server.closeAllConnections(); await new Promise<void>(resolve=>server.close(()=>resolve())) }
+    })
+})
+
+test('DuckDNS serializes shared TXT updates through cleanup and accepts only OK', { timeout: 5000 }, async t => {
+    const recipe: DnsRecipe = JSON.parse(readFileSync(resolve(__dirname, '../central.json'), 'utf8')).acmeDns
+        .find((r: DnsRecipe) => 'DuckDNS' in r.providers)
+    const requests: string[][] = []
+    let reply = 'OK\n'
+    const server = createServer((req, res) => {
+        const url = new URL(req.url!, 'http://localhost')
+        requests.push([url.pathname, ...['domains', 'token', 'txt', 'clear'].map(k => url.searchParams.get(k) || '')])
+        res.end(reply)
+    })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    t.after(() => { server.closeAllConnections(); server.close() })
+    const endpoint = 'http://127.0.0.1:' + (server.address() as { port: number }).port
+    const token = 'dummy&token'
+    const present = (name: string, value: string) => presentHttpDns(recipe, endpoint,
+        { name, value, zone: 'duckdns.org', relative: '' }, { token })
+    const root = '_acme-challenge.files.duckdns.org'
+    const first = await present(root, 'apex')
+    const second = present('_acme-challenge.sub.files.duckdns.org', 'wildcard')
+    const independent = await present('_acme-challenge.other.duckdns.org', 'independent')
+    await independent()
+    assert.deepEqual(requests.splice(1), [
+        ['/update', 'other', token, 'independent', ''], ['/update', 'other', token, 'independent', 'true'],
+    ])
+    await first()
+    await (await second)()
+    assert.deepEqual(requests, [
+        ['/update', 'files', token, 'apex', ''], ['/update', 'files', token, 'apex', 'true'],
+        ['/update', 'files', token, 'wildcard', ''], ['/update', 'files', token, 'wildcard', 'true'],
+    ])
+    await assert.rejects(present(root + '.example', 'wrong-zone'), /duckdns\.org/)
+    await assert.rejects(present('invalid,name.duckdns.org', 'invalid-hostname'), /duckdns\.org/)
+    reply = 'KO'
+    await assert.rejects(present(root, 'invalid-token'), /rejected/)
+    reply = 'OK'
+    const cleanup = await present(root, 'retry')
+    reply = 'KO'
+    await assert.rejects(cleanup(), /rejected/)
+    reply = 'OK'
+    await (await present(root, 'after-failure'))()
+})
+
+test('DNS providers preserve other TXT values through concurrent challenges', async t => {
+    const { nativeDnsDrivers } = await import('../src/acmeDnsProviders')
+    const recipes: DnsRecipe[] = JSON.parse(readFileSync(resolve(__dirname, '../central.json'), 'utf8')).acmeDns
+    const record = { name: '_acme-challenge.example.test', relative: '_acme-challenge', zone: 'example.test' }
+    for (const id of ['bunny.net', 'Hetzner DNS', 'deSEC', 'Amazon Route 53']) await t.test(id, async t => {
+        const recipe = recipes.find(r => id in r.providers)!
+        const names = new Set(['other'])
+        const ids = new Map<number, string>()
+        const failures: unknown[] = []
+        const server = createServer(async (req, res) => {
+            try {
+                let raw = ''
+                for await (const chunk of req) raw += chunk
+                const url = new URL(req.url!, 'http://localhost')
+                const path = url.pathname
+                if (id === 'Amazon Route 53') {
+                    assert.match(String(req.headers.authorization), /^AWS4-HMAC-SHA256 Credential=key\//)
+                    assert.equal(path, '/2013-04-01/hostedzone/ZONE/rrset')
+                    res.setHeader('content-type', 'text/xml')
+                    if (req.method === 'GET') {
+                        assert.equal(url.searchParams.get('name'), record.name + '.')
+                        if (!names.size) return res.end('<ListResourceRecordSetsResponse><ResourceRecordSets/></ListResourceRecordSetsResponse>')
+                        const records = [...names].map(n => '<ResourceRecord><Value>"' + n + '"</Value></ResourceRecord>').join('')
+                        return res.end('<ListResourceRecordSetsResponse><ResourceRecordSets><ResourceRecordSet><Name>' + record.name +
+                            '.</Name><Type>TXT</Type><TTL>' + (names.has('other') ? 77 : 60) + '</TTL><ResourceRecords>' + records +
+                            '</ResourceRecords></ResourceRecordSet></ResourceRecordSets></ListResourceRecordSetsResponse>')
+                    }
+                    const { XMLParser } = await import('fast-xml-parser')
+                    const { Change } = new XMLParser().parse(raw).ChangeResourceRecordSetsRequest.ChangeBatch.Changes
+                    const changes = [Change].flat()
+                    if (names.has('other')) assert.deepEqual(changes.map(c => c.Action), ['DELETE', 'CREATE'])
+                    const before = new Set(names)
+                    for (const change of changes) {
+                        assert.equal(change.ResourceRecordSet.TTL, before.has('other') ? 77 : 60)
+                        const records = [change.ResourceRecordSet.ResourceRecords.ResourceRecord].flat()
+                            .map((r: { Value: string }) => JSON.parse(r.Value))
+                        if (change.Action === 'DELETE') { assert.deepEqual(new Set(records), before); names.clear() }
+                        else { names.clear(); for (const r of records) names.add(r) }
+                    }
+                    return res.end('<ChangeResourceRecordSetsResponse><ChangeInfo><Id>/change/1</Id><Status>PENDING</Status></ChangeInfo></ChangeResourceRecordSetsResponse>')
+                }
+                const body = raw && JSON.parse(raw)
+                function reply(value: unknown) { res.end(JSON.stringify(value)) }
+                if (id === 'bunny.net') {
+                    assert.equal(req.headers.accesskey, 'key')
+                    if (req.method === 'GET') { assert.equal(path, '/dnszone/ZONE'); return reply({ Domain: record.zone }) }
+                    if (req.method === 'PUT') {
+                        assert.equal(path, '/dnszone/ZONE/records')
+                        assert.equal(body.Type, 3); assert.equal(body.Name, record.relative)
+                        const Id = ids.size + 1
+                        names.add(body.Value); ids.set(Id, body.Value)
+                        return reply({ Id })
+                    }
+                    assert.equal(req.method, 'DELETE')
+                    assert(names.delete(ids.get(Number(path.split('/').pop()))!))
+                    return res.end()
+                }
+                if (id === 'Hetzner DNS') {
+                    assert.equal(req.headers.authorization, 'Bearer token')
+                    if (req.method === 'GET') { assert.equal(path, '/zones/actions/1'); return reply({ action: { status: 'success' } }) }
+                    const prefix = '/zones/example.test/rrsets/_acme-challenge/TXT/actions/'
+                    const name = JSON.parse(body.records[0].value)
+                    if (path === prefix + 'add_records') names.add(name)
+                    else { assert.equal(path, prefix + 'remove_records'); assert(names.delete(name)) }
+                    return reply({ action: { id: 1, status: names.size === 1 ? 'running' : 'success' } })
+                }
+                assert.equal(req.headers.authorization, 'Token token')
+                if (req.method === 'POST') {
+                    assert.equal(path, '/domains/example.test/rrsets/')
+                    assert.deepEqual(body, { subname: record.relative, type: 'TXT', ttl: 3600, records: ['"new"'] })
+                    names.add('new')
+                    return reply(body)
+                }
+                assert.equal(path, '/domains/example.test/rrsets/_acme-challenge/TXT/')
+                if (!names.size) { res.writeHead(404); return res.end() }
+                if (req.method === 'GET') return reply({ records: [...names].map(n => JSON.stringify(n)), ttl: 77 })
+                assert.equal(req.method, 'PATCH')
+                assert.equal(body.ttl, undefined)
+                names.clear()
+                for (const s of body.records) names.add(JSON.parse(s))
+                if (!names.size) { res.writeHead(204); return res.end() }
+                reply({})
+            }
+            catch (e) { failures.push(e); res.writeHead(400); res.end() }
+        })
+        server.listen(0, '127.0.0.1')
+        await once(server, 'listening')
+        t.after(() => { server.closeAllConnections(); server.close() })
+        const endpoint = 'http://127.0.0.1:' + (server.address() as { port: number }).port
+        const present = nativeDnsDrivers.get(recipe.driver)?.present || presentHttpDns.bind(null, recipe)
+        const create = (value: string) => present(endpoint, { ...record, value },
+            { token: 'token', zoneId: 'ZONE', apiKey: 'key', accessKeyId: 'key', secretAccessKey: 'secret' })
+        try {
+            const cleanups = await Promise.all(['apex', 'wildcard'].map(create))
+            assert.deepEqual(names, new Set(['other', 'apex', 'wildcard']))
+            await Promise.all(cleanups.map(cleanup => cleanup()))
+            assert.deepEqual([...names], ['other'])
+            if (id === 'deSEC' || id === 'Amazon Route 53') {
+                names.clear()
+                const cleanup = await create('new')
+                assert.deepEqual([...names], ['new'])
+                await cleanup()
+                assert.equal(names.size, 0)
+            }
+        }
+        finally { assert.deepEqual(failures, []) }
     })
 })

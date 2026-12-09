@@ -131,6 +131,10 @@ Some properties use a `Who` descriptor, with one of these values:
 - `acme_dns` list of DNS configurations, currently limited to one through the Admin UI. 
   Each entry contains `id` (for example `main`), `provider` (the catalog ID), `config_version`, and `credentials`. 
   DNS validation uses the first entry. The format allows future configurations without changing existing entries. 
+  For DuckDNS, choose `DuckDNS` and enter the account token. Reserve the hostname’s TXT record for HFS: DuckDNS shares one value across all its subdomains, and HFS clears it after validation.
+  Hetzner DNS uses a read/write project API token. deSEC uses an API token with write access to the challenge TXT record.
+  With deSEC, use a single writer for each challenge name. Its API replaces the TXT values together, so simultaneous changes by another client can be lost.
+  For bunny.net, enter the API key and numeric DNS zone ID. For Amazon Route 53, enter the public hosted zone ID, AWS access key ID and secret access key. Grant `route53:ListResourceRecordSets` and `route53:ChangeResourceRecordSets` on that zone; changes can be restricted to the challenge TXT names and the CREATE and DELETE actions.
   See [Certificate validation](https://github.com/rejetto/hfs/wiki/Certificate-validation).
 - `listen_interface` network interface to listen on, by specifying IP address. Default is any.
 - `base_url` URL to be used for links generation. Default is automatic.

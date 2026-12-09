@@ -86,6 +86,7 @@
     ]
   },
   "dependencies": {
+    "@aws-sdk/client-route-53": "^3.1188.0",
     "@gregoranders/csv": "^0.0.13",
     "@napi-rs/xattr": "1.0.3",
     "@rejetto/kvstorage": "^0.18.1",

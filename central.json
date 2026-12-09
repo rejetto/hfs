@@ -165,6 +165,45 @@
             "prepare": [{"method": "GET", "path": "/dns/getroot/{name}", "expect": ["statusCode", 200], "capture": {"zoneId": "id", "node": "node"}}],
             "create": [{"method": "POST", "path": "/dns/{zoneId}/record", "body": {"nodeName": "{node}", "recordType": "TXT", "textData": "{value}", "state": true, "ttl": 300}, "expect": ["statusCode", 200], "capture": {"recordId": "id"}}],
             "remove": [{"method": "DELETE", "path": "/dns/{zoneId}/record/{recordId}", "expect": ["statusCode", 200]}]
+        },
+        {
+            "driver": "http-2",
+            "response": "text",
+            "shared_txt_suffix": "duckdns.org",
+            "help_url": "https://www.duckdns.org/",
+            "config_version": 1,
+            "providers": {"DuckDNS": {"endpoint": "https://www.duckdns.org"}},
+            "fields": {"token": {"label": "Token", "secret": true}},
+            "headers": {},
+            "create": [{"method": "GET", "path": "/update?domains={subname}&token={credentials.token}&txt={value}", "expect": ["", "OK"]}],
+            "remove": [{"method": "GET", "path": "/update?domains={subname}&token={credentials.token}&txt={value}&clear=true", "expect": ["", "OK"]}]
+        },
+        {
+            "driver": "http-2",
+            "config_version": 1,
+            "providers": {"bunny.net": {"endpoint": "https://api.bunny.net"}},
+            "help_url": "https://panel.bunny.net/account/api",
+            "fields": {"apiKey": {"label": "API key", "secret": true}, "zoneId": {"label": "DNS zone ID"}},
+            "headers": {"AccessKey": "{credentials.apiKey}"},
+            "prepare": [{"method": "GET", "path": "/dnszone/{credentials.zoneId}", "expect": ["Domain", "{zone}"]}],
+            "create": [{"method": "PUT", "path": "/dnszone/{credentials.zoneId}/records", "body": {"Type": 3, "Name": "{relative}", "Value": "{value}", "Ttl": 60}, "capture": {"recordId": "Id"}}],
+            "remove": [{"method": "DELETE", "path": "/dnszone/{credentials.zoneId}/records/{recordId}"}]
+        },
+        {
+            "driver": "hetzner-cloud1",
+            "config_version": 1,
+            "providers": {"Hetzner DNS": {"endpoint": "https://api.hetzner.cloud/v1"}}
+        },
+        {
+            "driver": "desec1",
+            "config_version": 1,
+            "providers": {"deSEC": {"endpoint": "https://desec.io/api/v1"}},
+            "propagation_timeout": 3900
+        },
+        {
+            "driver": "route53-1",
+            "config_version": 1,
+            "providers": {"Amazon Route 53": {"endpoint": "https://route53.amazonaws.com"}}
         }
     ]
 }

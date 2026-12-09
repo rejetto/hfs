@@ -244,7 +244,7 @@ async function isPluginBlacklisted(repo: string) {
 
 export let alerts: string[] | undefined
 storedMap.ready().then(() => storedMap.del('alerts')) // remove legacy
-const cachedCentralInfo = storedMap.singleSync('cachedCentralInfo', '') // persisting it could also be useful for no-internet instances, so that you can provide a fresher copy
+const CENTRAL_CACHE_KEY = 'cachedCentralInfo'
 export let blacklistedInstalledPlugins: string[] = []
 // centralized hosted information, to be used as little as possible
 const FN = 'central.json'
@@ -256,13 +256,14 @@ export const getProjectInfo = debounceAsync(async () => {
             .catch(() => RUNNING_BETA ? readGithubFile(`${HFS_REPO}/main/${FN}`) : '') // for beta versions, try again with 'main'
             .catch(() => '')
     let obj = tryJson(txt)
-    await cachedCentralInfo.ready()
+    await storedMap.ready()
     if (obj) {
-        cachedCentralInfo.set(obj)
+        // the fresh catalog is usable even if saving the offline copy fails
+        void storedMap.put(CENTRAL_CACHE_KEY, obj).catch(e => console.warn("Could not cache project info", e))
         obj = { ...obj } // so that later modifications are not done on the cached object
     }
     else
-        obj = { ...cachedCentralInfo.get() || JSON.parse(builtInJson) } // fall back to built-in
+        obj = { ...await storedMap.get(CENTRAL_CACHE_KEY) || JSON.parse(builtInJson) } // fall back to built-in
     // older catalogs predate DNS providers; an explicit empty list still disables the built-ins
     obj.acmeDns ??= JSON.parse(builtInJson).acmeDns
     // merge byVersions info in the main object but collect alerts separately to preserve multiple instances
