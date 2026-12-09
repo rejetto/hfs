@@ -42,7 +42,7 @@ onProcessExit(() => {
     return stopped
 }, 5)
 
-const openBrowserAtStart = defineConfig(CFG.open_browser_at_start, true)
+const openBrowserAtStart = defineConfig(CFG.open_browser_at_start, !IS_WINDOWS || !process.env.WINSW_EXECUTABLE)
 
 export const baseUrl = defineConfig(CFG.base_url, '',
     x => /(?<=\/\/)[^\/]+/.exec(x)?.[0]) // compiled is host only
