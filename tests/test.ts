@@ -4837,10 +4837,28 @@ describe('after-login', () => {
             await first.finally(() => rmAny(uploadUriToPath(dest)))
         }
     })
-    test('upload.concurrent', { timeout: 10_000 }, () => Promise.all([ // test concurrency, not disk throughput
-        reqUpload(UPLOAD_DEST, 200, new StringRepeaterStream(BIG_CONTENT, 150))(), // 300MB
-        ..._.range(3).map(i =>  reqUpload(UPLOAD_DEST + i, 200, new StringRepeaterStream(BIG_CONTENT, 50))()) // 3 x 100MB
-    ]).then(() => {}))
+    test('upload.concurrent', async () => {
+        const uploads = _.times(4, i => {
+            const name = `concurrent-${i}.bin`
+            const body = new PassThrough()
+            const data = BIG_CONTENT.slice(0, BIG_CONTENT.length / (i + 1))
+            const request = reqUpload(UPLOAD_ROOT + UPLOAD_DIR + '/' + name, 200, body, data.length)()
+            body.write(data[0])
+            return { body, data, request, temp: resolve(UPLOAD_DISK_ROOT, UPLOAD_DIR, UPLOAD_TEMP_PREFIX + name) }
+        })
+        const completed = Promise.all(uploads.map(x => x.request))
+        try {
+            // keep all four bodies open until the server has accepted them, independently of disk throughput
+            assert.ok(await Promise.race([
+                waitFor(() => uploads.every(x => try_(() => statSync(x.temp).size) === 1), { timeout: 5000 }),
+                completed.then(() => false),
+            ]), 'four uploads must be active together')
+        }
+        finally {
+            for (const { body, data } of uploads) body.end(data.slice(1))
+            await completed
+        }
+    })
     test('upload.interrupted', async () => {
         const fn = resolve(UPLOAD_DISK_ROOT, UPLOAD_RELATIVE.replace('/', '/' + UPLOAD_TEMP_PREFIX))
         await rm(fn, {force: true})
@@ -4907,11 +4925,20 @@ describe('after-login', () => {
 
         async function makeAbortedUpload() {
             await rmAny(temp)
-            const r = reqUpload(dest, 0, makeReadableThatTakes(600), undefined, 0, ownerReq)()
-            setTimeout(r.abort, 300)
-            await r.catch(() => {})
-            if (!existsSync(temp))
-                throw "missing temp file"
+            const body = new PassThrough()
+            const request = reqUpload(dest, 0, body, 2, 0, ownerReq)()
+            body.write('a')
+            try {
+                assert.ok(await Promise.race([
+                    waitFor(() => try_(() => statSync(temp).size) === 1, { timeout: 5000 }),
+                    request.then(() => false),
+                ]), 'first byte did not reach the temporary file')
+            }
+            finally {
+                request.abort()
+                body.destroy()
+                await request.catch(() => {})
+            }
         }
     })
     test('unfinished upload reuse requires owner or delete permission', async () => {
@@ -6532,15 +6559,6 @@ async function ensureCantOverwriteDir() {
     const baseDir = resolve(__dirname, 'work', CANT_OVERWRITE_NAME)
     await mkdir(baseDir, { recursive: true })
     return baseDir
-}
-
-class StringRepeaterStream extends Readable {
-    constructor(private str: string, private n: number, readonly length=n*str.length) {
-        super()
-    }
-    _read() {
-        this.push(this.n-- > 0 ? this.str : null)
-    }
 }
 
 function makeReadableThatTakes(ms: number) {
