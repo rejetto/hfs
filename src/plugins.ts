@@ -679,6 +679,7 @@ function watchPlugin(id: string, folder: string) {
     }
 
     async function start() {
+        reload.cancel!() // this start loads the current sources, including edits that still have a reload scheduled
         try {
             // if dependencies are not ready right now, we give some time. Not super-solid but good enough for now.
             const info = await parsePlugin()

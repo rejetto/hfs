@@ -226,6 +226,9 @@ exports.init = api => {
     const reloadBase = http + '/~/plugins/cache-reload/'
     assert.equal(await fetch(reloadBase + 'late').then(r => r.text()), 'late-first')
     assert.equal(await fetch(reloadBase + 'data').then(r => r.text()), 'data-first')
+    // restarting already loaded the edited helper, so its pending watch event must not restart it again
+    await delay(1600)
+    assert.equal(await fetch(observerRoute).then(r => r.text()), '2', 'manual restart consumes pending helper edits')
     await Promise.all([
         writeFile(join(cacheReload, 'value.js'), `module.exports = 'third'`),
         writeFile(join(cacheReload, 'nested/late.cjs'), `module.exports = 'late-second'`),
