@@ -1,7 +1,8 @@
 import { expect, test, type ConsoleMessage, type Page, type Request, type Response, type TestInfo } from '@playwright/test'
 import fs from 'fs'
-import { randomUUID } from 'node:crypto'
-import { ADMIN_URL, clearUploads, clickAdminMenu, clickIconBtn, gotoFrontend, loginAdmin, password, uploadName, FRONTEND_URL, username } from './common'
+import { UPLOAD_TEMP_PREFIX } from '../src/cross-const'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { ADMIN_URL, clickAdminMenu, clickIconBtn, gotoFrontend, loginAdmin, password, FRONTEND_URL, username } from './common'
 
 // this test is separated to run serially, as it will modify folder timestamp for a few seconds, during which other tests may fail
 test.describe.configure({ mode: 'serial' }) // to disconnect the upload consistently, i need only 1 upload at a time
@@ -230,12 +231,6 @@ async function deleteDragFixture(page: Page, name: string) {
         headers: { 'x-hfs-anti-csrf': '1' },
         data: { uris: [`/for-admins/upload/${encodeURIComponent(name)}`] },
     })
-}
-
-export const fileToUpload = {
-    name: 'upload-test.bin',
-    mimeType: 'application/octet-stream',
-    buffer: Buffer.alloc(100_000),
 }
 
 async function loginAndOpenUpload(page: Page) {
@@ -734,7 +729,15 @@ test('dropped folder encodes its destination when uploaded immediately', async (
 })
 
 test('upload1', async ({ page, context, browserName }, testInfo) => {
-    if (browserName !== 'chromium') return // only chromium has cdpSession
+    test.skip(browserName !== 'chromium', "Upload throttling requires Chromium CDP")
+    const uploadName = 'uploaded-' + randomUUID()
+    const fileToUpload = { name: 'upload-test.bin', mimeType: 'application/octet-stream', buffer: randomBytes(256_000) }
+    const destination = 'tests/tmp/' + uploadName
+    const partial = 'tests/tmp/' + UPLOAD_TEMP_PREFIX + uploadName
+    // keep the page available to failure diagnostics until Playwright tears down the context
+    context.once('close', () => {
+        for (const path of [destination, partial]) fs.rmSync(path, { force: true })
+    })
     const diagnostics = await startUpload1Diagnostics(page)
     try {
         await gotoFrontend(page)
@@ -769,7 +772,7 @@ test('upload1', async ({ page, context, browserName }, testInfo) => {
         await expect(renameInput).toHaveValue(fileToUpload.name) // promptDialog initializes the field value in useEffect, so we wait for that init to avoid our fill being overwritten
         await renameInput.fill(uploadName)
         await renameDialog.getByRole('button', { name: 'Continue' }).click()
-        await expect(page.getByText(uploadName)).toBeVisible() // rename was effective
+        await expect(page.locator('.upload-list').getByText(uploadName, { exact: true })).toBeVisible() // rename was effective
         // we send the upload, slowly, so that we can interrupt it in the admin-panel to test the upload resume
         await page.getByRole('button', { name: 'Send' }).click()
         const uploadCells = pageAdmin.locator('.MuiDataGrid-cell')
@@ -778,14 +781,25 @@ test('upload1', async ({ page, context, browserName }, testInfo) => {
         await expect(uploadCells.first()).toBeVisible()
         // during upload resume, monitoring can briefly show two rows for the same path
         await uploadCells.last().click()
-        await clickIconBtn('Disconnect', pageAdmin)
+        // a disconnect before the server writes any bytes can only exercise a restart from zero
+        await expect.poll(() => fs.statSync(partial, { throwIfNoEntry: false })?.size || 0).toBeGreaterThan(0)
+        const [resumed] = await Promise.all([
+            page.waitForRequest(req => {
+                const url = new URL(req.url())
+                const offset = parseInt(url.searchParams.get('resume') || '0')
+                return req.method() === 'PUT' && url.pathname === '/for-admins/upload/' + uploadName
+                    && !url.searchParams.has('simulating') && offset > 0 && offset < fileToUpload.buffer.length
+            }),
+            clickIconBtn('Disconnect', pageAdmin),
+        ])
+        await cdpSession.send('Network.emulateNetworkConditions', NETWORK_PRESETS.NoThrottle)
+        expect((await resumed.response())?.status()).toBe(200)
         await clickIconBtn('Close', pageAdmin)
         await pageAdmin.close()
         await page.getByText('Copy links').click()
         await page.getByText('Operation successful').click()
         await page.getByRole('button', { name: 'Close' }).click()
-        await cdpSession?.send('Network.emulateNetworkConditions', NETWORK_PRESETS.NoThrottle)
-        clearUploads()
+        expect(fs.readFileSync(destination).equals(fileToUpload.buffer)).toBe(true)
     }
     catch (err) {
         await diagnostics.attach(testInfo)

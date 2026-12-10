@@ -11,22 +11,16 @@ export const password = 'password'
 export const TEST_PORT = Number(yaml.parse(readFileSync(resolve(process.cwd(), 'tests/config.yaml'), 'utf8')).port)
 export const FRONTEND_URL = `http://[::1]:${TEST_PORT}/`
 export const ADMIN_URL = new URL(ADMIN_URI, FRONTEND_URL).href
-export const uploadName = 'uploaded'
 
 const t = Date.UTC(2025, 0, 20, 3, 0, 0, 0) / 1000 // a fixed timestamp, for visual comparison
 
-test.beforeAll(clearUploads)
+test.beforeAll(resetTimestamp)
 
 // dump page DOM on failure to help diagnose flaky tests
 test.afterEach(async ({ page }, testInfo) => {
     if (testInfo.status === 'failed')
         await testInfo.attach('dom', { body: await page.content(), contentType: 'text/html' })
 })
-
-export function clearUploads() {
-    fs.unlink('tests/' + uploadName, () => {});
-    resetTimestamp()
-}
 
 export function resetTimestamp() {
     fs.utimesSync('tests', t, t);
