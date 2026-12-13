@@ -1,24 +1,36 @@
-Corresponding source for HFS 3.5.0-alpha2
+Corresponding source for HFS 3.5.0-beta3
 =====================================
 
 HFS source for this release:
-https://github.com/rejetto/hfs/tree/v3.5.0-alpha2
+https://github.com/rejetto/hfs/tree/v3.5.0-beta3
 
 Exact JavaScript dependency source archives:
 @aws-sdk/client-route-53@3.1188.0: https://registry.npmjs.org/@aws-sdk/client-route-53/-/client-route-53-3.1188.0.tgz
+@aws-sdk/client-route-53@3.1190.0: https://registry.npmjs.org/@aws-sdk/client-route-53/-/client-route-53-3.1190.0.tgz
 @aws-sdk/core@3.981.4: https://registry.npmjs.org/@aws-sdk/core/-/core-3.981.4.tgz
+@aws-sdk/core@3.982.0: https://registry.npmjs.org/@aws-sdk/core/-/core-3.982.0.tgz
 @aws-sdk/credential-provider-env@3.972.88: https://registry.npmjs.org/@aws-sdk/credential-provider-env/-/credential-provider-env-3.972.88.tgz
+@aws-sdk/credential-provider-env@3.972.89: https://registry.npmjs.org/@aws-sdk/credential-provider-env/-/credential-provider-env-3.972.89.tgz
 @aws-sdk/credential-provider-http@3.972.91: https://registry.npmjs.org/@aws-sdk/credential-provider-http/-/credential-provider-http-3.972.91.tgz
+@aws-sdk/credential-provider-http@3.973.0: https://registry.npmjs.org/@aws-sdk/credential-provider-http/-/credential-provider-http-3.973.0.tgz
 @aws-sdk/credential-provider-ini@3.973.35: https://registry.npmjs.org/@aws-sdk/credential-provider-ini/-/credential-provider-ini-3.973.35.tgz
+@aws-sdk/credential-provider-ini@3.974.0: https://registry.npmjs.org/@aws-sdk/credential-provider-ini/-/credential-provider-ini-3.974.0.tgz
 @aws-sdk/credential-provider-login@3.972.96: https://registry.npmjs.org/@aws-sdk/credential-provider-login/-/credential-provider-login-3.972.96.tgz
+@aws-sdk/credential-provider-login@3.973.0: https://registry.npmjs.org/@aws-sdk/credential-provider-login/-/credential-provider-login-3.973.0.tgz
 @aws-sdk/credential-provider-node@3.972.102: https://registry.npmjs.org/@aws-sdk/credential-provider-node/-/credential-provider-node-3.972.102.tgz
+@aws-sdk/credential-provider-node@3.973.0: https://registry.npmjs.org/@aws-sdk/credential-provider-node/-/credential-provider-node-3.973.0.tgz
 @aws-sdk/credential-provider-process@3.972.88: https://registry.npmjs.org/@aws-sdk/credential-provider-process/-/credential-provider-process-3.972.88.tgz
+@aws-sdk/credential-provider-process@3.972.89: https://registry.npmjs.org/@aws-sdk/credential-provider-process/-/credential-provider-process-3.972.89.tgz
 @aws-sdk/credential-provider-sso@3.973.32: https://registry.npmjs.org/@aws-sdk/credential-provider-sso/-/credential-provider-sso-3.973.32.tgz
+@aws-sdk/credential-provider-sso@3.974.0: https://registry.npmjs.org/@aws-sdk/credential-provider-sso/-/credential-provider-sso-3.974.0.tgz
 @aws-sdk/credential-provider-web-identity@3.972.94: https://registry.npmjs.org/@aws-sdk/credential-provider-web-identity/-/credential-provider-web-identity-3.972.94.tgz
+@aws-sdk/credential-provider-web-identity@3.973.0: https://registry.npmjs.org/@aws-sdk/credential-provider-web-identity/-/credential-provider-web-identity-3.973.0.tgz
 @aws-sdk/middleware-sdk-route53@3.972.30: https://registry.npmjs.org/@aws-sdk/middleware-sdk-route53/-/middleware-sdk-route53-3.972.30.tgz
 @aws-sdk/nested-clients@3.998.7: https://registry.npmjs.org/@aws-sdk/nested-clients/-/nested-clients-3.998.7.tgz
+@aws-sdk/nested-clients@3.998.8: https://registry.npmjs.org/@aws-sdk/nested-clients/-/nested-clients-3.998.8.tgz
 @aws-sdk/signature-v4-multi-region@3.996.53: https://registry.npmjs.org/@aws-sdk/signature-v4-multi-region/-/signature-v4-multi-region-3.996.53.tgz
 @aws-sdk/token-providers@3.1188.0: https://registry.npmjs.org/@aws-sdk/token-providers/-/token-providers-3.1188.0.tgz
+@aws-sdk/token-providers@3.1190.0: https://registry.npmjs.org/@aws-sdk/token-providers/-/token-providers-3.1190.0.tgz
 @aws-sdk/types@3.975.2: https://registry.npmjs.org/@aws-sdk/types/-/types-3.975.2.tgz
 @aws-sdk/xml-builder@3.972.45: https://registry.npmjs.org/@aws-sdk/xml-builder/-/xml-builder-3.972.45.tgz
 @aws/lambda-invoke-store@0.3.0: https://registry.npmjs.org/@aws/lambda-invoke-store/-/lambda-invoke-store-0.3.0.tgz
@@ -87,6 +99,7 @@ Exact JavaScript dependency source archives:
 @rejetto/kvstorage@0.18.1: https://registry.npmjs.org/@rejetto/kvstorage/-/kvstorage-0.18.1.tgz
 @rejetto/nat-upnp@2.1.4: https://registry.npmjs.org/@rejetto/nat-upnp/-/nat-upnp-2.1.4.tgz
 @smithy/core@3.42.0: https://registry.npmjs.org/@smithy/core/-/core-3.42.0.tgz
+@smithy/core@3.43.0: https://registry.npmjs.org/@smithy/core/-/core-3.43.0.tgz
 @smithy/credential-provider-imds@4.6.0: https://registry.npmjs.org/@smithy/credential-provider-imds/-/credential-provider-imds-4.6.0.tgz
 @smithy/fetch-http-handler@5.8.1: https://registry.npmjs.org/@smithy/fetch-http-handler/-/fetch-http-handler-5.8.1.tgz
 @smithy/node-http-handler@4.14.2: https://registry.npmjs.org/@smithy/node-http-handler/-/node-http-handler-4.14.2.tgz
@@ -153,7 +166,7 @@ fast-glob@3.3.3: https://registry.npmjs.org/fast-glob/-/fast-glob-3.3.3.tgz
 fast-xml-builder@1.3.2: https://registry.npmjs.org/fast-xml-builder/-/fast-xml-builder-1.3.2.tgz
 fast-xml-parser@5.12.1: https://registry.npmjs.org/fast-xml-parser/-/fast-xml-parser-5.12.1.tgz
 fastq@1.15.0: https://registry.npmjs.org/fastq/-/fastq-1.15.0.tgz
-fastq@1.20.3: https://registry.npmjs.org/fastq/-/fastq-1.20.3.tgz
+fastq@1.20.5: https://registry.npmjs.org/fastq/-/fastq-1.20.5.tgz
 fill-range@7.1.1: https://registry.npmjs.org/fill-range/-/fill-range-7.1.1.tgz
 find-process@2.1.1: https://registry.npmjs.org/find-process/-/find-process-2.1.1.tgz
 find-root@1.1.0: https://registry.npmjs.org/find-root/-/find-root-1.1.0.tgz
@@ -226,6 +239,7 @@ negotiator@0.6.5: https://registry.npmjs.org/negotiator/-/negotiator-0.6.5.tgz
 negotiator@1.0.0: https://registry.npmjs.org/negotiator/-/negotiator-1.0.0.tgz
 negotiator@1.1.0: https://registry.npmjs.org/negotiator/-/negotiator-1.1.0.tgz
 node-forge@1.4.4: https://registry.npmjs.org/node-forge/-/node-forge-1.4.4.tgz
+node-forge@1.4.5: https://registry.npmjs.org/node-forge/-/node-forge-1.4.5.tgz
 node-int64@0.4.0: https://registry.npmjs.org/node-int64/-/node-int64-0.4.0.tgz
 object-assign@4.1.1: https://registry.npmjs.org/object-assign/-/object-assign-4.1.1.tgz
 on-finished@2.4.1: https://registry.npmjs.org/on-finished/-/on-finished-2.4.1.tgz
