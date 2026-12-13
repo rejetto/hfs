@@ -119,6 +119,23 @@ describe('isolated servers', { concurrency: 4 }, () => {
 })
 
 describe('http utilities', () => {
+    test('httpStream preserves explicit Content-Type for JSON bodies', async t => {
+        const server = createServer((req, res) => {
+            req.resume()
+            res.end(req.headers['content-type'])
+        })
+        server.listen(0, '127.0.0.1')
+        await once(server, 'listening')
+        t.after(() => server.close())
+        const address = server.address()
+        assert(address && typeof address !== 'string')
+        const url = `http://127.0.0.1:${address.port}`
+        const body = { payload: 'test' }
+        const headers = { 'Content-Type': 'application/jose+json' }
+        assert.equal(await httpString(url, { body, headers }), 'application/jose+json')
+        assert.equal(await httpString(url, { body }), 'application/json')
+    })
+
     test('httpString limits continuously streaming responses', async () => {
         const server = createServer((_req, res) => {
             let sent = 0
@@ -297,10 +314,14 @@ describe('basics', () => {
     })
     test('proxy detection preserves the original request and raw headers', async () => {
         const started = Date.now()
-        await req('/proxy-probe?original=%2F', 404, { headers: {
+        // httpStream normalizes header names, but this test needs mixed casing on the wire
+        const request = httpRequest(BASE_URL + '/proxy-probe?original=%2F', { headers: {
             'X-Forwarded-For': '203.0.113.10',
             'X-Probe': ['first', 'second'],
-        } })()
+        } })
+        const [response] = await once(request.end(), 'response')
+        response.resume()
+        assert.equal(response.statusCode, 404)
         const { proxyDetected: proxy } = await reqApi('get_status', {}, 200, { auth, jar: {} })()
         assert.ok(Date.parse(proxy.timestamp) >= started)
         assert.ok(Date.parse(proxy.timestamp) <= Date.now())

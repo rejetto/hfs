@@ -87,24 +87,25 @@ export function httpStream(url: string, { body, proxy, jar, noRedirect, hideQuer
     options.localAddress ??= httpStream.defaultLocalAddress
     return Object.assign(new Promise<IncomingMessage>(async (resolve, reject) => {
         proxy ??= httpStream.defaultProxy
-        options.headers ??= {}
-        if (httpStream.defaultUA && !Object.keys(options.headers).find(k => k.toLowerCase() === 'user-agent'))
-            options.headers['user-agent'] = httpStream.defaultUA
+        // defaults and redirect filters must match header names regardless of casing
+        const headers = options.headers = _.mapKeys(options.headers, (_, key) => key.toLowerCase())
+        if (httpStream.defaultUA)
+            headers['user-agent'] ??= httpStream.defaultUA
         if (body) {
             options.method ||= 'POST'
             if (!(body instanceof Readable)) {
                 if (typeof body === 'object' && !(body instanceof Buffer)) {
-                    options.headers['content-type'] ??= 'application/json'
+                    headers['content-type'] ??= 'application/json'
                     body = JSON.stringify(body)
                 }
-                options.headers['content-length'] ??= Buffer.byteLength(body)
+                headers['content-length'] ??= Buffer.byteLength(body)
             }
         }
         const { auth, ...parsed } = parseHttpUrl(url)
         const hostJar = jar && (jar[parsed.hostname || ''] ||= {})
         if (hostJar) {
-            options.headers.cookie = _.map(hostJar, (v,k) => `${k}=${v}; `).join('')
-                + (options.headers.cookie || '') // preserve parameter
+            headers.cookie = _.map(hostJar, (v,k) => `${k}=${v}; `).join('')
+                + (headers.cookie || '') // preserve parameter
         }
         const proxyParsed = proxy ? parseHttpUrl(proxy) : null
         Object.assign(options, _.pick(proxyParsed || parsed, ['hostname', 'port', 'path', 'protocol']))
@@ -115,7 +116,7 @@ export function httpStream(url: string, { body, proxy, jar, noRedirect, hideQuer
         }
         if (proxy) {
             options.path = url // full url as path
-            options.headers.host ??= parsed.host || undefined // keep original host header
+            headers.host ??= parsed.host || undefined // keep original host header
         }
         // this needs the prefix "proxy-"
         const proxyAuth = proxyParsed?.auth ? { 'proxy-authorization': `Basic ${Buffer.from(proxyParsed.auth, 'utf8').toString('base64')}` } : undefined
@@ -123,7 +124,7 @@ export function httpStream(url: string, { body, proxy, jar, noRedirect, hideQuer
         // https through proxy is better with CONNECT
         const proxyToTunnel = parsed.protocol !== 'http:' && proxy
         if (!proxyToTunnel || !await connect()) {
-            Object.assign(options.headers, proxyAuth)
+            Object.assign(headers, proxyAuth)
             if (proxyToTunnel)
                 warnProxyWithoutConnect(proxyToTunnel)
         }
@@ -152,7 +153,7 @@ export function httpStream(url: string, { body, proxy, jar, noRedirect, hideQuer
                             httpThrow, hideQuery, jar, proxy,
                             ..._.pick(options, ['agent', 'rejectUnauthorized', 'timeout']),
                             // forward some headers and exclude authorization if it's cross-origin
-                            headers: options.headers && _.omit(options.headers, ['content-length', 'host', 'connection', 'transfer-encoding', sameOrigin ? '' : 'authorization']),
+                            headers: _.omit(headers, ['content-length', 'host', 'connection', 'transfer-encoding', sameOrigin ? '' : 'authorization']),
                         }, [...redirected, r]))
             }
             resolve(res)
