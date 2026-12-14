@@ -36,7 +36,7 @@ export function isFatalDirectoryWalkError(error: unknown) {
 }
 
 // cb returns void = just go on, null = stop, false = go on but don't recur (in case of depth)
-export async function walkDir(path: string, { depth = 0, hidden = true, parallelizeRecursion = false, ctx, onDirectoryEnd, useCache = false, diskOnly = false }: {
+export async function walkDir(path: string, { depth = 0, hidden = true, parallelizeRecursion = false, ctx, onDirectoryEnd, useCache = false, diskOnly = false, rootStats }: {
     depth?: number,
     hidden?: boolean,
     parallelizeRecursion?: boolean,
@@ -44,12 +44,13 @@ export async function walkDir(path: string, { depth = 0, hidden = true, parallel
     onDirectoryEnd?: (path: string) => void,
     useCache?: boolean,
     diskOnly?: boolean,
+    rootStats?: Stats,
 }, cb: (e: DirStreamEntry) => Promisable<void | null | false>) {
     let nextYield = useCache ? performance.now() + CACHED_WALK_SLICE_MS : 0
     let pendingYield: Promise<void> | undefined
     const rootCached = useCache && getCachedDirectory(path)
     if (!rootCached) {
-        const root = await statWithTimeout(path).catch(ignorePathError)
+        const root = rootStats ?? await statWithTimeout(path).catch(ignorePathError)
         if (!root?.isDirectory()) throw Error('ENOTDIR')
     }
     // suspended consumers must not occupy another request's directory workers

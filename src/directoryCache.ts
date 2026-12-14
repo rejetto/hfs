@@ -27,6 +27,7 @@ type Session = {
     failures: Set<string>
     dirty: Map<string, boolean>
     updating: Set<string>
+    reading?: { path: string, stats: Stats }
     watchers: Map<string, FSWatcher>
     parents: Map<string, FSWatcher>
     watchRoots: Set<string>
@@ -306,7 +307,10 @@ async function run(current: Session) {
             const previous = current.directories.get(path)
             const entries: CachedEntry[] = []
             try {
-                await walkDir(path, { diskOnly: true, hidden: true }, async entry => {
+                const rootStats = process.platform === 'win32' ? await statWithTimeout(path) : undefined
+                if (rootStats)
+                    current.reading = { path, stats: rootStats }
+                await walkDir(path, { diskOnly: true, rootStats }, async entry => {
                     if (session !== current || quitting) return null
                     const stats = entry.stats || await statWithTimeout(join(path, entry.name))
                     entries.push({
@@ -337,6 +341,9 @@ async function run(current: Session) {
                     ensureWatcher(current, path)
                 }
                 return
+            }
+            finally {
+                current.reading = undefined
             }
             const names = new Set(entries.filter(isFolder).map(x => x.name))
             for (const entry of previous || [])
@@ -473,10 +480,19 @@ function ensureWatcher(current: Session, path: string) {
     current.watchRoots.add(path)
     if ([...current.watchers.keys()].some(root => containsPath(root, path))) return
     try {
-        const watcher = watch(path, { recursive: true, persistent: false }, (event, filename) => {
+        const watcher = watch(path, { recursive: true, persistent: false }, async (event, filename) => {
             if (session !== current) return
             if (filename) {
                 const changed = normalizeCachePath(join(path, String(filename)))
+                // NTFS can report our own directory read as a change to its last access time
+                if (event === 'change' && current.reading?.path === changed) {
+                    const before = current.reading.stats
+                    current.reading = undefined
+                    const after = await statWithTimeout(changed).catch(() => undefined)
+                    if (session !== current) return
+                    if (after && after.atimeMs !== before.atimeMs && after.ctimeMs === before.ctimeMs
+                        && after.mtimeMs === before.mtimeMs && after.ino === before.ino) return
+                }
                 markDirty(current, dirname(changed), false)
                 if (current.directories.has(changed))
                     markDirty(current, changed, event === 'rename')

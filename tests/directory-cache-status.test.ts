@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, mkdir, writeFile, readFile, rm, realpath } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, readFile, rm, realpath, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -15,6 +15,11 @@ test('cache status counts complete snapshots and includes active recursive scans
     await mkdir(join(source, 'child'), { recursive: true })
     await writeFile(join(source, 'first.txt'), 'first')
     await writeFile(join(source, 'child/slow.txt'), 'slow')
+    if (process.platform === 'win32') {
+        // an old access time makes NTFS notify the watcher when the scan opens child
+        const old = new Date(Date.now() - 86_400_000)
+        await utimes(join(source, 'child'), old, old)
+    }
     // hold a real metadata read so the API can inspect a partially built recursive cache
     await writeFile(join(cwd, 'preload.cjs'), `
 const fs = require('node:fs/promises');
@@ -23,6 +28,8 @@ const metadata = windows ? require(${JSON.stringify(require.resolve('fswin'))}) 
 const method = windows ? 'getAttributesAsync' : 'stat';
 const read = metadata[method];
 metadata[method] = async function(path, ...args) {
+    if (windows && String(path) === ${JSON.stringify(join(source, 'first.txt'))})
+        await fs.appendFile(${JSON.stringify(join(cwd, 'root-reads'))}, '1');
     if (String(path) === ${JSON.stringify(join(source, 'child/slow.txt'))}) {
         await fs.writeFile(${JSON.stringify(join(cwd, 'blocked'))}, '');
         while (!await fs.readFile(${JSON.stringify(join(cwd, 'release'))}).then(() => true, () => false))
@@ -77,6 +84,8 @@ metadata[method] = async function(path, ...args) {
     assert.equal(ready.directories, 2)
     assert.equal(ready.entries, 3)
     assert.deepEqual(ready.updating, [])
+    if (process.platform === 'win32')
+        assert.equal(await readFile(join(cwd, 'root-reads'), 'utf8'), '1', 'reading child must not queue a second scan of its parent')
     await t.test('a cached walk lets a pending timer run between entries', async () => {
         const walk = await fetch(base + '/cached-walk')
         assert.deepEqual(await walk.json(), { cached: true, visited: 2, yielded: true })
