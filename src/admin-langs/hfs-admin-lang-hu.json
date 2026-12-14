@@ -22,7 +22,7 @@
         "server_version_changed": "Megváltozott a kiszolgáló verziója ({version}). Újratölti az oldalt?",
         "Directory cache": "Mappagyorsítótár",
         "Never": "Soha",
-        "At start": "Indításkor",
+        "At start + watch for changes": "Indításkor + változások figyelése",
         "Every 1 hour": "Óránként",
         "Every 4 hours": "4 óránként",
         "Every 24 hours": "24 óránként",

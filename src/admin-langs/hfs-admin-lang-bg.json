@@ -22,7 +22,7 @@
         "server_version_changed": "Версията на сървъра е променена ({version}). Да се презареди ли страницата?",
         "Directory cache": "Кеш на папките",
         "Never": "Никога",
-        "At start": "При стартиране",
+        "At start + watch for changes": "При стартиране + следене за промени",
         "Every 1 hour": "На всеки час",
         "Every 4 hours": "На всеки 4 часа",
         "Every 24 hours": "На всеки 24 часа",

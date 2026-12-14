@@ -22,7 +22,7 @@
         "server_version_changed": "De serverversie is gewijzigd ({version}). Pagina opnieuw laden?",
         "Directory cache": "Mappencache",
         "Never": "Nooit",
-        "At start": "Bij het starten",
+        "At start + watch for changes": "Bij het starten + wijzigingen volgen",
         "Every 1 hour": "Elk uur",
         "Every 4 hours": "Elke 4 uur",
         "Every 24 hours": "Elke 24 uur",

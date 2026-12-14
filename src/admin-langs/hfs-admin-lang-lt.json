@@ -22,7 +22,7 @@
         "server_version_changed": "Serverio versija pasikeitė ({version}). Įkelti puslapį iš naujo?",
         "Directory cache": "Aplankų podėlis",
         "Never": "Niekada",
-        "At start": "Paleidžiant",
+        "At start + watch for changes": "Paleidžiant + stebėti pakeitimus",
         "Every 1 hour": "Kas valandą",
         "Every 4 hours": "Kas 4 valandas",
         "Every 24 hours": "Kas 24 valandas",

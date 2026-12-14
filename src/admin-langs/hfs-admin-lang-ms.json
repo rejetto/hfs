@@ -22,7 +22,7 @@
         "server_version_changed": "Versi pelayan telah berubah ({version}). Muat semula halaman?",
         "Directory cache": "Cache folder",
         "Never": "Tidak pernah",
-        "At start": "Semasa mula",
+        "At start + watch for changes": "Semasa mula + pantau perubahan",
         "Every 1 hour": "Setiap 1 jam",
         "Every 4 hours": "Setiap 4 jam",
         "Every 24 hours": "Setiap 24 jam",

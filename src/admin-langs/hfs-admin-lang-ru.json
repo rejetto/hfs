@@ -22,7 +22,7 @@
         "server_version_changed": "Версия сервера изменилась ({version}). Перезагрузить страницу?",
         "Directory cache": "Кеш каталогов",
         "Never": "Никогда",
-        "At start": "При запуске",
+        "At start + watch for changes": "При запуске + отслеживание изменений",
         "Every 1 hour": "Каждый час",
         "Every 4 hours": "Каждые 4 часа",
         "Every 24 hours": "Каждые 24 часа",

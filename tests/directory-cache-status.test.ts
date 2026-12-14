@@ -118,6 +118,26 @@ metadata[method] = async function(path, ...args) {
     await waitFor(async () => !(await status()).updating.length)
     assert.equal((await status()).entries, 4)
 
+    await t.test('cache preview keeps both ends of the pending queue', async () => {
+        await rm(join(cwd, 'release'))
+        await rm(join(cwd, 'blocked'))
+        const extra = Array.from({ length: 30 }, (_, i) => source + '-extra-' + i)
+        await Promise.all(extra.map(path => mkdir(path)))
+        await api('set_config', { values: { vfs: { source, children: extra.map(source => ({ source })) } } })
+        await waitFor(() => readFile(join(cwd, 'blocked')).then(() => true, () => false))
+        const all = (await status()).updating
+        assert.equal(all.length, 31)
+        // a second refresh queues the same roots while the first scan is blocked
+        await api('refresh_directory_cache')
+        const summary = await api('get_directory_cache_status', { paths: 'none' })
+        assert.equal(summary.updatingCount, all.length)
+        assert.deepEqual(summary.updating, [])
+        const preview = await api('get_directory_cache_status', { paths: 'preview' })
+        assert.equal(preview.updatingCount, all.length)
+        assert.deepEqual(preview.updating, [...all.slice(0, 10), ...all.slice(-10)])
+        await writeFile(join(cwd, 'release'), '')
+    })
+
     function status() {
         return api('get_directory_cache_status')
     }

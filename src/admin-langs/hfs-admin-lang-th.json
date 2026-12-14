@@ -22,7 +22,7 @@
         "server_version_changed": "เวอร์ชันของเซิร์ฟเวอร์เปลี่ยนเป็น {version} ต้องการโหลดหน้าเว็บใหม่หรือไม่",
         "Directory cache": "แคชโฟลเดอร์",
         "Never": "ไม่ใช้",
-        "At start": "เมื่อเริ่มต้น",
+        "At start + watch for changes": "เมื่อเริ่มต้น + ตรวจสอบการเปลี่ยนแปลง",
         "Every 1 hour": "ทุก 1 ชั่วโมง",
         "Every 4 hours": "ทุก 4 ชั่วโมง",
         "Every 24 hours": "ทุก 24 ชั่วโมง",

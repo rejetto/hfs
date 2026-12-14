@@ -7,12 +7,14 @@ Enable it in **Admin → Options → Others → Directory cache**.
 | Setting | Behavior |
 | --- | --- |
 | Never | Disabled, the default. Listings are read from disk. |
-| At start | Scan at startup and keep watching for changes. |
+| At start + watch for changes | Scan at startup and keep watching for changes. |
 | Every 1 hour | Scan at startup, watch for changes, and refresh every hour. |
 | Every 4 hours | Scan at startup, watch for changes, and refresh every 4 hours. |
 | Every 24 hours | Scan at startup, watch for changes, and refresh every 24 hours. |
 
 Enabling the cache while HFS is running starts the initial scan immediately. **Refresh now** requests a background refresh without changing the schedule.
+
+Click **Updating** to see the number of pending paths. For long lists, HFS shows the first and last ten paths and refreshes them every second. **Show more** loads the full list.
 
 ## Refresh and filesystem watchers
 

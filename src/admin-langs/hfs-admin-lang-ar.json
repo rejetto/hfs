@@ -22,7 +22,7 @@
         "server_version_changed": "تغيّر إصدار الخادم ({version}). هل تريد إعادة تحميل الصفحة؟",
         "Directory cache": "ذاكرة التخزين المؤقت للمجلدات",
         "Never": "أبدًا",
-        "At start": "عند بدء التشغيل",
+        "At start + watch for changes": "عند بدء التشغيل + مراقبة التغييرات",
         "Every 1 hour": "كل ساعة",
         "Every 4 hours": "كل 4 ساعات",
         "Every 24 hours": "كل 24 ساعة",

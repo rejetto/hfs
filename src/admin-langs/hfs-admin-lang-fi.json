@@ -25,7 +25,7 @@
         "server_version_changed": "Palvelimen versio on muuttunut ({version}). Ladataanko sivu uudelleen?",
         "Directory cache": "Hakemistovälimuisti",
         "Never": "Ei koskaan",
-        "At start": "Käynnistettäessä",
+        "At start + watch for changes": "Käynnistettäessä + muutosten seuranta",
         "Every 1 hour": "Tunnin välein",
         "Every 4 hours": "4 tunnin välein",
         "Every 24 hours": "24 tunnin välein",

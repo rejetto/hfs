@@ -22,7 +22,7 @@
         "Updating": "Aggiornamento in corso",
         "{entries} entries in {directories} directories": "{entries} elementi in {directories} cartelle",
         "Never": "Mai",
-        "At start": "All’avvio",
+        "At start + watch for changes": "All’avvio + monitora modifiche",
         "Every 1 hour": "Ogni ora",
         "Every 4 hours": "Ogni 4 ore",
         "Every 24 hours": "Ogni 24 ore",

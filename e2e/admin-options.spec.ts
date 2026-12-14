@@ -16,13 +16,14 @@ test.beforeEach(async ({ page }) => {
 test('directory cache status opens live counts and pending directories', async ({ page }) => {
     let status = { enabled: true, directories: 2, entries: 7, updating: ['/disk/photos'], networkPaths: ['/disk/photos'] }
     let refreshes = 0
-    await page.route('**/~/api/get_directory_cache_status', route => route.fulfill({ json: status }))
+    await page.route('**/~/api/get_directory_cache_status', route => route.fulfill({ json: { ...status, updatingCount: status.updating.length } }))
     await page.route('**/~/api/refresh_directory_cache', route => {
         refreshes++
         status = { ...status, updating: ['/disk/videos'] }
         return route.fulfill({ json: {} })
     })
     await openOptions(page)
+    await expect(page.getByRole('combobox', { name: /^Directory cache/ })).toHaveText('At start + watch for changes')
     const refresh = page.getByRole('button', { name: 'Refresh now', exact: true })
     await expect(refresh).toHaveCount(0)
     expect(refreshes).toBe(0)
@@ -56,6 +57,28 @@ test('directory cache status opens live counts and pending directories', async (
     await expect(page.getByRole('button', { name: 'Refresh now', exact: true })).toHaveCount(0)
 })
 
+test('directory cache preview updates both ends and expands on demand', async ({ page }) => {
+    const paths = Array.from({ length: 35 }, (_, i) => '/disk/photos/' + i)
+    await page.route('**/~/api/get_directory_cache_status', route => {
+        const mode = route.request().postDataJSON().paths
+        const updating = mode === 'none' ? [] : mode === 'preview' ? [...paths.slice(0, 10), ...paths.slice(-10)] : paths
+        return route.fulfill({ json: {
+            enabled: true, directories: 1, entries: 2, networkPaths: [], updating, updatingCount: paths.length,
+        } })
+    })
+    await openOptions(page)
+    await page.getByRole('button', { name: 'Updating', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    const rows = dialog.getByRole('listitem')
+    await expect(dialog).toContainText('Updating (35)')
+    await expect(rows).toHaveText([...paths.slice(0, 10), /Show more/, ...paths.slice(-10)])
+    paths.shift()
+    paths.push('/disk/photos/new')
+    await expect(rows).toHaveText([...paths.slice(0, 10), /Show more/, ...paths.slice(-10)])
+    await dialog.getByRole('button', { name: /Show more/ }).click()
+    await expect(rows).toHaveText(paths)
+})
+
 test('cache polling lets slow requests finish in both the field and details', async ({ page }) => {
     let stall = false, pending = 0
     let release!: () => void
@@ -66,7 +89,7 @@ test('cache polling lets slow requests finish in both the field and details', as
             await gate
         }
         await route.fulfill({ json: {
-            enabled: true, directories: 1, entries: 2, networkPaths: [], updating: stall ? ['/disk/slow'] : [],
+            enabled: true, directories: 1, entries: 2, networkPaths: [], updatingCount: stall ? 1 : 0, updating: stall ? ['/disk/slow'] : [],
         } })
     })
     await openOptions(page)
@@ -76,9 +99,9 @@ test('cache polling lets slow requests finish in both the field and details', as
     await page.clock.install()
     stall = true
     await page.clock.runFor(1000)
-    await expect.poll(() => pending).toBe(2)
+    await expect.poll(() => pending).toBe(1)
     await page.clock.runFor(3000)
-    expect(pending).toBe(2)
+    expect(pending).toBe(1)
     release()
     await expect(dialog.getByRole('listitem')).toHaveText(['/disk/slow'])
     await dialog.getByRole('button', { name: 'Close', exact: true }).click()

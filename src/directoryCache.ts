@@ -125,18 +125,45 @@ export function initDirectoryCache() {
     }
 }
 
-export async function getDirectoryCacheStatus() {
+export async function getDirectoryCacheStatus({ paths }: { paths?: 'none' | 'preview' } = {}) {
     await configuring
     await detecting
-    const updating = [...new Set([
-        ...(session?.updating || []),
-        ...(session?.dirty.keys() || []),
-        ...(session?.refreshAll ? session.sources : []),
-    ])]
+    const updating: string[] = []
+    const tail: string[] = []
+    let updatingCount = 0
+    if (session) {
+        // the queues are individually unique, but a path can be queued again during a scan
+        if (paths === 'none')
+            updatingCount = session.updating.size
+        else
+            for (const path of session.updating)
+                add(path)
+        for (const path of session.dirty.keys())
+            if (!session.updating.has(path))
+                add(path)
+        if (session.refreshAll)
+            for (const path of session.sources)
+                if (!session.updating.has(path) && !session.dirty.has(path))
+                    add(path)
+    }
+    updating.push(...tail)
     let entries = 0
     for (const list of session?.directories.values() || [])
         entries += list.length
-    return { enabled: Boolean(session), directories: session?.directories.size || 0, entries, updating, networkPaths }
+    return { enabled: Boolean(session), directories: session?.directories.size || 0, entries, updating, updatingCount, networkPaths }
+
+    function add(path: string) {
+        updatingCount++
+        if (paths === 'none') return
+        // keep the first and last ten without allocating a copy of the whole queue
+        if (paths === 'preview' && updating.length === 10) {
+            if (tail.length === 10)
+                tail.shift()
+            tail.push(path)
+        }
+        else
+            updating.push(path)
+    }
 }
 
 export function refreshDirectoryCache() {

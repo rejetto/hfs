@@ -22,7 +22,7 @@
         "server_version_changed": "Wersja serwera uległa zmianie ({version}). Odświeżyć stronę?",
         "Directory cache": "Pamięć podręczna folderów",
         "Never": "Nigdy",
-        "At start": "Przy uruchomieniu",
+        "At start + watch for changes": "Przy uruchomieniu + monitorowanie zmian",
         "Every 1 hour": "Co godzinę",
         "Every 4 hours": "Co 4 godziny",
         "Every 24 hours": "Co 24 godziny",

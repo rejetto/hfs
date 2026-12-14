@@ -22,7 +22,7 @@
         "server_version_changed": "Sunucu sürümü değişti ({version}). Sayfa yeniden yüklensin mi?",
         "Directory cache": "Klasör önbelleği",
         "Never": "Asla",
-        "At start": "Başlangıçta",
+        "At start + watch for changes": "Başlangıçta + değişiklikleri izle",
         "Every 1 hour": "Her saat",
         "Every 4 hours": "Her 4 saatte",
         "Every 24 hours": "Her 24 saatte",

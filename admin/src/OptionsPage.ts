@@ -51,7 +51,8 @@ export default function OptionsPage() {
     const snap = useSnapState()
     const { changes } = useSnapshot(pageState)
     const statusApi  = useApiEx<typeof adminApis.get_status>(data && 'get_status')
-    const cacheApi = useApiEx<typeof adminApis.get_directory_cache_status>(data && 'get_directory_cache_status')
+    const [cacheDetailsOpen, setCacheDetailsOpen] = useState(false)
+    const cacheApi = useApiEx<typeof adminApis.get_directory_cache_status>(data && 'get_directory_cache_status', { paths: 'none' })
     const status = statusApi.data
     const reloadStatus = statusApi.reload
     const makeCert = () => suggestMakingCert(saved => {
@@ -68,7 +69,7 @@ export default function OptionsPage() {
     const formApi = useRef<FormApi>()
     const [tab, setTab] = useRoutedTab('options', TAB_PATHS)
     // polling must not abort a status request that is still waiting on the server
-    useInterval(() => { if (!cacheApi.loading) void cacheApi.reload() }, tab === 3 ? 1000 : null)
+    useInterval(() => { if (!cacheApi.loading) void cacheApi.reload() }, tab === 3 && !cacheDetailsOpen ? 1000 : null)
     const fieldTabs: Dict<number> = {}
 
     const admins = useApiEx('get_admins').data?.list
@@ -287,18 +288,25 @@ export default function OptionsPage() {
                 { k: CFG.keep_session_alive, comp: BoolField, sm: 3, helperText: t`frontend_page_open_session_hint` },
                 { k: CFG.session_duration, comp: NumberField, sm: 3, md: 3, min: 5, unit: "seconds", required: true },
                 { k: CFG.size_1024, label: t`KB size`, comp: SelectField, sm: 3, options: { 1000: false, 1024: true } },
-                { k: CFG.directory_cache, comp: SelectField, sm: 3, label: t`Directory cache`, options: [
+                { k: CFG.directory_cache, comp: SelectField, sm: 3, label: t`Directory cache`,
+                    renderOption: ({ label }: { label: string }) => h('span', { style: { whiteSpace: 'normal' } }, label),
+                    options: [
                         { label: t`Never`, value: 0 },
-                        { label: t`At start`, value: -1 },
+                        { label: t`At start + watch for changes`, value: -1 },
                         { label: t`Every 1 hour`, value: 1 },
                         { label: t`Every 4 hours`, value: 4 },
                         { label: t`Every 24 hours`, value: 24 },
                     ], helperText: h('span', { style: { display: 'flex', flexWrap: 'wrap' } },
                         h('span', { style: { display: 'inline-flex', gap: '0.5em' } },
                             cacheApi.error ? h('span', { role: 'alert' }, String(cacheApi.error)) : cacheApi.data?.enabled && h(LinkBtn, {
-                                onClick: () => alertDialog(h(DirectoryCacheDetails), { title: t`Directory cache` }),
-                            }, cacheApi.data.updating.length ? t`Updating` : t`Ready`),
-                            cacheApi.data?.enabled && values[CFG.directory_cache] && !cacheApi.data.updating.length && h(LinkBtn, {
+                                async onClick() {
+                                    setCacheDetailsOpen(true)
+                                    await alertDialog(h(DirectoryCacheDetails), { title: t`Directory cache` })
+                                    setCacheDetailsOpen(false)
+                                    cacheApi.reload()
+                                },
+                            }, cacheApi.data.updatingCount ? t`Updating` : t`Ready`),
+                            cacheApi.data?.enabled && values[CFG.directory_cache] && !cacheApi.data.updatingCount && h(LinkBtn, {
                                 onClick: () => apiCall('refresh_directory_cache').then(() => toast(t`Refresh requested`), alertDialog),
                             }, t`Refresh now`),
                         ),

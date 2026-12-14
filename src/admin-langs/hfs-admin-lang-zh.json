@@ -22,7 +22,7 @@
         "server_version_changed": "服务器版本已更改（{version}）。是否重新加载页面？",
         "Directory cache": "文件夹缓存",
         "Never": "从不",
-        "At start": "启动时",
+        "At start + watch for changes": "启动时 + 监视更改",
         "Every 1 hour": "每小时",
         "Every 4 hours": "每 4 小时",
         "Every 24 hours": "每 24 小时",

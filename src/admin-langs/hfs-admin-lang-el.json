@@ -22,7 +22,7 @@
         "server_version_changed": "Η έκδοση του διακομιστή άλλαξε ({version}). Να ανανεωθεί η σελίδα;",
         "Directory cache": "Προσωρινή μνήμη φακέλων",
         "Never": "Ποτέ",
-        "At start": "Κατά την εκκίνηση",
+        "At start + watch for changes": "Κατά την εκκίνηση + παρακολούθηση αλλαγών",
         "Every 1 hour": "Κάθε ώρα",
         "Every 4 hours": "Κάθε 4 ώρες",
         "Every 24 hours": "Κάθε 24 ώρες",

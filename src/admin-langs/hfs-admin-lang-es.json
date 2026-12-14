@@ -22,7 +22,7 @@
         "server_version_changed": "Ha cambiado la versión del servidor ({version}). ¿Quieres recargar la página?",
         "Directory cache": "Caché de carpetas",
         "Never": "Nunca",
-        "At start": "Al iniciar",
+        "At start + watch for changes": "Al iniciar + supervisar cambios",
         "Every 1 hour": "Cada hora",
         "Every 4 hours": "Cada 4 horas",
         "Every 24 hours": "Cada 24 horas",

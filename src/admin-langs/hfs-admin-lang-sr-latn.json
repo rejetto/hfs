@@ -22,7 +22,7 @@
         "server_version_changed": "Verzija servera je promenjena ({version}). Ponovo učitati stranicu?",
         "Directory cache": "Keš fascikli",
         "Never": "Nikada",
-        "At start": "Pri pokretanju",
+        "At start + watch for changes": "Pri pokretanju + praćenje promena",
         "Every 1 hour": "Svakog sata",
         "Every 4 hours": "Svaka 4 sata",
         "Every 24 hours": "Svaka 24 sata",
