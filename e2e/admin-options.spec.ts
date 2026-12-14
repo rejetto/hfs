@@ -13,6 +13,20 @@ test.beforeEach(async ({ page }) => {
     } }))
 })
 
+test('directory cache explains watching only for enabled modes', async ({ page }) => {
+    await openOptions(page)
+    const field = page.getByRole('combobox', { name: /^Directory cache/ })
+    const hint = page.getByText('HFS also watches for changes.', { exact: true })
+    await expect(field).toHaveText('At start')
+    await expect(hint).toBeVisible()
+    await field.click()
+    await page.getByRole('option', { name: 'Every 4 hours' }).click()
+    await expect(hint).toBeVisible()
+    await field.click()
+    await page.getByRole('option', { name: 'Never' }).click()
+    await expect(hint).toHaveCount(0)
+})
+
 test('directory cache status opens live counts and pending directories', async ({ page }) => {
     let status = { enabled: true, directories: 2, entries: 7, updating: ['/disk/photos'], networkPaths: ['/disk/photos'] }
     let refreshes = 0
@@ -23,7 +37,6 @@ test('directory cache status opens live counts and pending directories', async (
         return route.fulfill({ json: {} })
     })
     await openOptions(page)
-    await expect(page.getByRole('combobox', { name: /^Directory cache/ })).toHaveText('At start + watch for changes')
     const refresh = page.getByRole('button', { name: 'Refresh now', exact: true })
     await expect(refresh).toHaveCount(0)
     expect(refreshes).toBe(0)

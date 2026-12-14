@@ -288,15 +288,13 @@ export default function OptionsPage() {
                 { k: CFG.keep_session_alive, comp: BoolField, sm: 3, helperText: t`frontend_page_open_session_hint` },
                 { k: CFG.session_duration, comp: NumberField, sm: 3, md: 3, min: 5, unit: "seconds", required: true },
                 { k: CFG.size_1024, label: t`KB size`, comp: SelectField, sm: 3, options: { 1000: false, 1024: true } },
-                { k: CFG.directory_cache, comp: SelectField, sm: 3, label: t`Directory cache`,
-                    renderOption: ({ label }: { label: string }) => h('span', { style: { whiteSpace: 'normal' } }, label),
-                    options: [
+                { k: CFG.directory_cache, comp: SelectField, sm: 3, label: t`Directory cache`, options: [
                         { label: t`Never`, value: 0 },
-                        { label: t`At start + watch for changes`, value: -1 },
+                        { label: t`At start`, value: -1 },
                         { label: t`Every 1 hour`, value: 1 },
                         { label: t`Every 4 hours`, value: 4 },
                         { label: t`Every 24 hours`, value: 24 },
-                    ], helperText: h('span', { style: { display: 'flex', flexWrap: 'wrap' } },
+                    ], helperText: h('span', { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start' } },
                         h('span', { style: { display: 'inline-flex', gap: '0.5em' } },
                             cacheApi.error ? h('span', { role: 'alert' }, String(cacheApi.error)) : cacheApi.data?.enabled && h(LinkBtn, {
                                 async onClick() {
@@ -310,6 +308,7 @@ export default function OptionsPage() {
                                 onClick: () => apiCall('refresh_directory_cache').then(() => toast(t`Refresh requested`), alertDialog),
                             }, t`Refresh now`),
                         ),
+                        Boolean(values[CFG.directory_cache]) && h('span', {}, t`HFS also watches for changes.`),
                         values[CFG.directory_cache] === -1 && Boolean(cacheApi.data?.networkPaths.length)
                         && wikiLink('Directory-cache', t`Periodic refresh is recommended`),
                     )

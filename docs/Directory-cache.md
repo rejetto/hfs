@@ -7,10 +7,10 @@ Enable it in **Admin → Options → Others → Directory cache**.
 | Setting | Behavior |
 | --- | --- |
 | Never | Disabled, the default. Listings are read from disk. |
-| At start + watch for changes | Scan at startup and keep watching for changes. |
-| Every 1 hour | Scan at startup, watch for changes, and refresh every hour. |
-| Every 4 hours | Scan at startup, watch for changes, and refresh every 4 hours. |
-| Every 24 hours | Scan at startup, watch for changes, and refresh every 24 hours. |
+| At start | Scan at startup without scheduled rescans. |
+| Every 1 hour | Scan at startup and refresh every hour. |
+| Every 4 hours | Scan at startup and refresh every 4 hours. |
+| Every 24 hours | Scan at startup and refresh every 24 hours. |
 
 Enabling the cache while HFS is running starts the initial scan immediately. **Refresh now** requests a background refresh without changing the schedule.
 
@@ -18,7 +18,7 @@ Click **Updating** to see the number of pending paths. For long lists, HFS shows
 
 ## Refresh and filesystem watchers
 
-Recursive watchers update the affected directories when the operating system reports changes. During a refresh, HFS continues using the previous listings and replaces each one when its new contents have been read completely. A failed read does not erase the previous snapshot; HFS uses direct filesystem access for that directory until a scan succeeds. Direct filesystem access is also used for directories that have not been cached yet.
+In all enabled modes, recursive watchers update the affected directories when the operating system reports changes. During a refresh, HFS continues using the previous listings and replaces each one when its new contents have been read completely. A failed read does not erase the previous snapshot; HFS uses direct filesystem access for that directory until a scan succeeds. Direct filesystem access is also used for directories that have not been cached yet.
 
 Filesystem notifications can be incomplete, especially on network shares such as SMB and NFS. Changes made by another client may not reach the watcher. A periodic refresh reconciles the cache with the actual contents even when notifications are missed.
 
