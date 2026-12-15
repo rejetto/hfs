@@ -356,7 +356,7 @@ snapshots and immediately replays snapshots already held by the cache. Each entr
 of doing it in the callback. The subscription is automatically removed on plugin unload.
 The cache's watchers, aliases and scan scheduling remain managed by HFS. A snapshot does not
 grant request-time VFS permissions, and missing/offline directories must not be interpreted as
-proof that plugin data can be deleted. Use `api.getHfsConfig('directory_cache')` to inspect the mode.
+proof that plugin data can be deleted. Caching is configured per VFS folder. A subscription may cover only some shared folders.
 
 `HFS.createSha512()` lazily loads the existing SHA-512 library and returns an incremental hasher
 with `update(ArrayBuffer | Uint8Array)` and `hex()`. It is available in the frontend without HTTPS.

@@ -52,10 +52,7 @@ export const adminApis = {
     ...certApis,
     get_dynamic_dns_error,
     get_directory_cache_status: getDirectoryCacheStatus,
-    refresh_directory_cache() {
-        refreshDirectoryCache()
-        return {}
-    },
+    refresh_directory_cache: refreshDirectoryCache,
 
     async set_config({ values }) {
         apiAssertTypes({ object: { values } })

@@ -719,7 +719,7 @@ describe('basics', () => {
         const source = resolve(__dirname, 'tmp', name)
         const uri = `/${name}/`
         const adminReq = { auth, jar: {} }
-        const old = await reqApi('get_config', { only: ['show_hidden_files', 'directory_cache', 'server_code'] }, 200, adminReq)()
+        const old = await reqApi('get_config', { only: ['show_hidden_files', 'server_code'] }, 200, adminReq)()
         await mkdir(join(source, '.folder'), { recursive: true })
         for (const file of ['visible.txt', '.explicit.txt', '.hidden.txt', '.denied.txt', '.folder/child.txt'])
             await writeFile(join(source, file), 'hidden-mode-proof')
@@ -729,9 +729,10 @@ describe('basics', () => {
                 masks: { '.denied.txt': { can_read: false, can_see: true }, '.hidden.txt': { can_see: true } },
                 children: [{ name: 'explicit.txt', source: join(source, '.explicit.txt') }],
             }, 200, adminReq)()
-            for (const cache of [0, -1]) {
+            for (const cache of [false, 'watch']) {
                 for (const mode of [false, true, DOWNLOAD_ONLY]) {
-                    await reqApi('set_config', { values: { show_hidden_files: mode, directory_cache: cache } }, 200, adminReq)()
+                    await reqApi('set_vfs', { uri, props: { directory_cache: cache } }, 200, adminReq)()
+                    await reqApi('set_config', { values: { show_hidden_files: mode } }, 200, adminReq)()
                     if (cache && mode === false)
                         throwIf(!await waitFor(() => reqApi('get_directory_cache_status', {}, 200, adminReq)()
                             .then(status => status.enabled && status.directories > 0 && !status.updating.length), { timeout: 5000 }))
@@ -777,8 +778,9 @@ describe('basics', () => {
                         await api.require('./config').setConfig({ show_hidden_files: false })
                 })
             }`
-            for (const cache of [0, -1]) {
-                await reqApi('set_config', { values: { server_code: script, show_hidden_files: DOWNLOAD_ONLY, directory_cache: cache } }, 200, adminReq)()
+            for (const cache of [false, 'watch']) {
+                await reqApi('set_vfs', { uri, props: { directory_cache: cache } }, 200, adminReq)()
+                await reqApi('set_config', { values: { server_code: script, show_hidden_files: DOWNLOAD_ONLY } }, 200, adminReq)()
                 throwIf(!await waitFor(() => reqApi('get_directory_cache_status', {}, 200, adminReq)()
                     .then(status => status.enabled === Boolean(cache) && !status.updating.length && (!cache || status.directories > 0)), { timeout: 5000 }))
                 await reqList(uri, { inList: ['visible.txt', 'explicit.txt'], outList: ['.hidden.txt', '.denied.txt', '.folder/'] })()
@@ -5450,19 +5452,19 @@ describe('admin', () => {
         const lateName = name + '-late'
         const lateUri = `/${lateName}/`
         const adminReq = { auth, jar: {} }
-        const oldConfig = await reqApi('get_config', { only: ['directory_cache'] }, 200, adminReq)()
+        const oldCache = (await reqApi('get_config', { only: ['vfs'] }, 200, adminReq)()).vfs.directory_cache
         await writeFile(initial, 'before')
         if (process.platform === 'win32') {
             await mkdir(casedDir)
             await writeFile(join(casedDir, 'initial.txt'), 'before')
         }
         try {
-            await reqApi('set_config', { values: { directory_cache: 0 } }, 200, adminReq)()
+            await reqApi('set_vfs', { uri: '/', props: { directory_cache: false } }, 200, adminReq)()
             await mkdir(lateSource, { recursive: true })
             await writeFile(join(lateSource, 'mounted.txt'), 'mounted')
             await reqApi('add_vfs', { source: lateSource, name: lateName, can_list: true }, 200, adminReq)()
             await rm(join(lateParent, 'media'), { recursive: true, force: true })
-            await reqApi('set_config', { values: { directory_cache: -1 } }, 200, adminReq)()
+            await reqApi('set_vfs', { uri: '/', props: { directory_cache: 'watch' } }, 200, adminReq)()
             const baseline = await waitFor(async () => {
                 const status = await reqApi('get_directory_cache_status', {}, 200, adminReq)()
                 return status.enabled && status.directories || undefined
@@ -5528,7 +5530,7 @@ describe('admin', () => {
         }
         finally {
             await reqApi('del_vfs', { uris: [uri, lateUri] }, 200, adminReq)().catch(() => {})
-            await reqApi('set_config', { values: oldConfig }, 200, adminReq)().catch(() => {})
+            await reqApi('set_vfs', { uri: '/', props: { directory_cache: oldCache ?? null } }, 200, adminReq)().catch(() => {})
             await reqApi('get_directory_cache_status', {}, 200, adminReq)().catch(() => {})
             await Promise.all([dir, lateParent].map(path => rm(path, { recursive: true, force: true })))
         }

@@ -140,14 +140,24 @@ export function getWholeConfig({ omit, only }: { omit?:string[], only?:string[] 
 export async function setConfig(newCfg: Record<string,unknown>, save?: boolean) {
     const version = _.isString(newCfg.version) ? new Version(newCfg.version) : undefined
     const considerEnvs = !process.env['HFS_ENV_BOOTSTRAP'] || !started && _.isEmpty(newCfg)
-    // first time we consider also CLI args
+    // legacy: include the old directory_cache CLI and environment key until 3.5 final
     const argCfg = !started && _.pickBy(
-        newObj(configProps, (_x, k) =>
+        newObj({ ...configProps, directory_cache: {} }, (_x, k) =>
             tryJson(k in argv ? argv[k] : considerEnvs ? process.env['HFS_' + k.toUpperCase().replaceAll('-','_')] : undefined, _.identity) ),
         x => x !== undefined )
     if (!_.isEmpty(argCfg)) {
         saveConfigAsap() // don't set `save` argument, as it would interfere below, at check `save===false`
         Object.assign(newCfg, argCfg)
+    }
+    // legacy: remove this migration when 3.5 final ships
+    if ('directory_cache' in newCfg) {
+        const mode = newCfg.directory_cache
+        const root = newCfg.vfs ?? (save === false ? {} : getConfig(CFG.vfs))
+        if (root && typeof root === 'object' && (!('directory_cache' in root) || !('vfs' in newCfg)))
+            newCfg.vfs = { ...root, directory_cache: mode === 0 ? false : mode === -1 ? 'watch' : mode }
+        delete newCfg.directory_cache
+        if (save === false)
+            saveConfigAsap()
     }
     await Promise.allSettled(Object.keys(newCfg).map(k =>
         apply(k, newCfg[k])))

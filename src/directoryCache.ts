@@ -1,17 +1,17 @@
 import { watch } from 'node:fs'
 import type { FSWatcher, Stats } from 'node:fs'
 import { realpath } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { normalizeFilenameForPlatform } from './cross'
-import { configReady, defineConfig, getConfig } from './config'
-import { CFG } from './cross-const'
+import { dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { cacheBoundary, directoryCachePlan, mergeCacheMode, normalizeCachePath } from './directoryCachePlan'
+import type { DirectoryCache } from './cross'
+import { configReady } from './config'
 import { debounceAsync } from './debounceAsync'
 import { onProcessExit, quitting } from './first'
 import events from './events'
 import { statWithTimeout } from './util-files'
 import { walkDir } from './walkDir'
 import { detectNetworkPaths } from './networkPaths'
-import type { VfsNodeStored } from './vfs'
+import { getNodeName, vfs } from './vfs'
 
 export type CachedEntry = {
     name: string
@@ -24,21 +24,22 @@ type Session = {
     aliases: Map<string, string>
     aliasesByTarget: Map<string, Set<string>>
     unavailable: Set<string>
-    failures: Set<string>
+    failures: Map<string, { code?: string, missingPath?: string }>
+    watchFailures: Map<string, string>
     dirty: Map<string, boolean>
     updating: Set<string>
-    reading?: { path: string, stats: Stats }
+    reading?: { path: string, stats?: Stats }
     watchers: Map<string, FSWatcher>
     parents: Map<string, FSWatcher>
-    watchRoots: Set<string>
-    sources: string[]
+    rootWatching: Map<string, boolean>
+    plan: ReturnType<typeof directoryCachePlan>
+    boundaries: Map<string, DirectoryCache>
+    timers: Map<number, ReturnType<typeof setInterval>>
     refreshAll: boolean
     run: () => Promise<void>
 }
 
-export const directoryCacheConfig = defineConfig<number>(CFG.directory_cache, 0)
 let session: Session | undefined
-let refreshTimer: ReturnType<typeof setInterval> | undefined
 let networkPaths: string[] = []
 let detecting: Promise<void> = Promise.resolve()
 let configuring: Promise<void> = Promise.resolve()
@@ -56,66 +57,60 @@ export function onDirectoryCache(listener: DirectoryCacheListener) {
 
 export function initDirectoryCache() {
     const configure = debounceAsync(async () => {
-        const value = directoryCacheConfig.get()
-        const mode = [-1, 0, 1, 4, 24].includes(value) ? value : 0
-        const sources = new Set<string>()
-        if (mode && !quitting)
-            collectSources(getConfig(CFG.vfs))
-        const paths = [...sources].sort()
-        const changed = !session || paths.join('\0') !== session.sources.join('\0')
-        clearInterval(refreshTimer)
-        if (!mode || quitting) {
+        const plan = directoryCachePlan(vfs.compiled(), getNodeName)
+        const { sources, modes } = plan
+        const previous = session
+        if (!sources.length || quitting) {
             stopSession()
             session = undefined
         }
-        else {
-            if (changed) {
-                const previous = session
-                stopSession()
-                const current: Session = {
-                    directories: previous?.directories || new Map(),
-                    aliases: previous?.aliases || new Map(),
-                    aliasesByTarget: new Map(),
-                    unavailable: new Set(previous?.unavailable),
-                    failures: new Set(), dirty: new Map(), updating: new Set(),
-                    watchers: new Map(), parents: new Map(), watchRoots: new Set(),
-                    sources: paths, refreshAll: true,
-                    run: debounceAsync(async () => run(current), { wait: 100, maxWait: 1000 }),
-                }
-                for (const [alias, target] of current.aliases)
-                    addAliasTarget(current, alias, target)
-                session = current
-                void current.run()
-            }
-            if (mode > 0)
-                refreshTimer = setInterval(refreshDirectoryCache, mode * 3600_000).unref()
+        else if (previous && modes.size === previous.plan.modes.size && [...modes].every(([path, mode]) =>
+            cachePolicy(mode) === cachePolicy(previous.plan.modes.get(path)))) {
+            // changing a schedule or virtual name does not invalidate the cached tree
+            previous.plan = plan
         }
-        const key = mode === -1 ? paths.join('\0') : undefined
+        else {
+            stopSession()
+            const current: Session = {
+                directories: previous?.directories || new Map(),
+                aliases: previous?.aliases || new Map(),
+                aliasesByTarget: new Map(),
+                unavailable: new Set(previous?.unavailable),
+                failures: new Map(), watchFailures: new Map(), dirty: new Map(), updating: new Set(),
+                watchers: new Map(), parents: new Map(), rootWatching: new Map(),
+                plan, boundaries: modes, timers: new Map(), refreshAll: true,
+                run: debounceAsync(async () => run(current), { wait: 100, maxWait: 1000 }),
+            }
+            for (const [alias, target] of current.aliases)
+                addAliasTarget(current, alias, target)
+            session = current
+            updateBoundaries(current)
+            // excluded snapshots must disappear before plugins can subscribe to the new configuration
+            for (const path of current.directories.keys())
+                if (!included(current, path))
+                    current.directories.delete(path)
+            void current.run()
+        }
+        if (session)
+            scheduleRefreshes(session)
+        const paths = sources.filter(path => modes.get(path) === 'watch')
+        const key = paths.join('\0')
         if (key !== detectionKey) {
             detectionKey = key
             const id = ++detectionId
             networkPaths = []
             // this advisory must not hold up configuration changes or filesystem scans
-            detecting = mode === -1 ? detectNetworkPaths(paths).then(found => {
+            detecting = detectNetworkPaths(paths).then(found => {
                 if (id === detectionId)
                     networkPaths = found
-            }, () => {}) : Promise.resolve()
-        }
-
-        function collectSources(node: VfsNodeStored | undefined) {
-            if (!node) return
-            if (node.source)
-                sources.add(resolve(node.source))
-            node.children?.forEach(collectSources)
+            }, () => {})
         }
     })
     void configReady.then(() => {
-        directoryCacheConfig.sub(scheduleConfiguration)
-        events.on('config.' + CFG.vfs, scheduleConfiguration)
+        vfs.sub(scheduleConfiguration)
     })
     events.on('uploadFinished', ({ fullPath }: { fullPath: string }) => invalidateDirectoryCache(fullPath))
     onProcessExit(() => {
-        clearInterval(refreshTimer)
         stopSession()
         session = undefined
     })
@@ -125,34 +120,124 @@ export function initDirectoryCache() {
     }
 }
 
-export async function getDirectoryCacheStatus({ paths }: { paths?: 'none' | 'preview' } = {}) {
+function cachePolicy(mode?: DirectoryCache) {
+    return typeof mode === 'number' ? 'watch' : mode
+}
+
+function scheduleRefreshes(current: Session) {
+    for (const [hours, timer] of current.timers)
+        if (!current.plan.intervals.has(hours)) {
+            clearInterval(timer)
+            current.timers.delete(hours)
+        }
+    for (const hours of current.plan.intervals.keys())
+        if (!current.timers.has(hours))
+            current.timers.set(hours, setInterval(() => {
+                requestRefresh(current, current.plan.intervals.get(hours)!)
+            }, hours * 3600_000).unref())
+}
+
+function updateBoundaries(current: Session) {
+    const modes = new Map(current.plan.modes)
+    for (const [source, mode] of current.plan.modes) {
+        const physical = cachePath(current, source)
+        if (physical !== source)
+            mergeCacheMode(modes, physical, mode)
+    }
+    current.boundaries = modes
+}
+
+// recursive watchers can report changes inside exclusions and separately enabled subtrees
+function included(current: Session, path: string) {
+    const root = cacheBoundary(current.boundaries, path)
+    return root ? Boolean(current.boundaries.get(root)) : hasCacheCoverage(current, path)
+}
+
+export async function getDirectoryCacheStatus({ paths, uri = '/', counts = true, allProblems = !paths }: {
+    paths?: 'none' | 'preview', uri?: string, counts?: boolean, allProblems?: boolean
+} = {}) {
     await configuring
     await detecting
+    const current = session
+    const scope = current?.plan.scopes.get(uri)
+    const scoped = current && uri !== '/' ? new Set(Array.from(scope || [], path => cachePath(current, path))) : undefined
     const updating: string[] = []
     const tail: string[] = []
-    let updatingCount = 0
-    if (session) {
+    type ProblemGroup = { kind: 'read' | 'watch', code?: string, count: number }
+    const groups = new Map<string, ProblemGroup>()
+    const problems: { path: string, kind: 'read' | 'watch', code?: string }[] = []
+    const missing: typeof problems = []
+    const limit = allProblems ? Infinity : 20
+    let updatingCount = 0, problemCount = 0, entries = 0, directories = 0
+    if (current && scope?.size) {
+        for (const [path, failure] of current.failures)
+            problem(path, 'read', failure.code, failure.missingPath)
+        // a watched ancestor may provide coverage even if this folder has no watcher of its own
+        for (const [path, watching] of current.rootWatching)
+            if (watching && !current.failures.has(path) && !hasCacheCoverage(current, path))
+                problem(path, 'watch', current.watchFailures.get(path))
         // the queues are individually unique, but a path can be queued again during a scan
-        if (paths === 'none')
-            updatingCount = session.updating.size
+        if (paths === 'none' && !scoped)
+            updatingCount = current.updating.size
         else
-            for (const path of session.updating)
+            for (const path of current.updating)
                 add(path)
-        for (const path of session.dirty.keys())
-            if (!session.updating.has(path))
+        for (const path of current.dirty.keys())
+            if (!current.updating.has(path))
                 add(path)
-        if (session.refreshAll)
-            for (const path of session.sources)
-                if (!session.updating.has(path) && !session.dirty.has(path))
+        if (current.refreshAll)
+            for (const path of current.plan.sources)
+                if (!current.updating.has(path) && !current.dirty.has(path))
                     add(path)
+        // the collapsed field only needs activity, so avoid walking every cached directory on each poll
+        if (counts)
+            for (const [path, list] of current.directories)
+                if (inScope(path)) {
+                    directories++
+                    entries += list.length
+                }
     }
     updating.push(...tail)
-    let entries = 0
-    for (const list of session?.directories.values() || [])
-        entries += list.length
-    return { enabled: Boolean(session), directories: session?.directories.size || 0, entries, updating, updatingCount, networkPaths }
+    // missing shares must not crowd read or watch errors out of the bounded preview
+    for (const item of missing) {
+        if (problems.length >= limit) break
+        problems.push(item)
+    }
+    const problemGroups = [...groups.values()]
+    return { enabled: Boolean(scope?.size), ...counts && { directories, entries }, updating, updatingCount, problems, problemCount, problemGroups,
+        networkPaths: networkPaths.filter(path => scope?.has(path)) }
+
+    function problem(directory: string, kind: ProblemGroup['kind'], code?: string, path = directory) {
+        if (!inScope(directory)) return
+        problemCount++
+        if (paths === 'none') return
+        const key = kind + ':' + code
+        const group = groups.get(key)
+        if (group)
+            group.count++
+        else
+            groups.set(key, { kind, code, count: 1 })
+        const list = !allProblems && kind === 'read' && code === 'ENOENT' ? missing : problems
+        if (list.length < limit)
+            list.push({ path, kind, code })
+    }
+
+    function inScope(path: string, visited?: Set<string>): boolean {
+        if (!current || !scoped) return true
+        const root = cacheBoundary(current.boundaries, path)
+        if (root) return scoped.has(root) || Boolean(scope?.has(root))
+        // external targets belong to the shares that link to them, including chains of links
+        const target = cacheBoundary(current.aliasesByTarget, path)
+        if (!target || visited?.has(target)) return false
+        visited ??= new Set()
+        visited.add(target)
+        for (const alias of current.aliasesByTarget.get(target)!)
+            if (inScope(alias, visited)) return true
+        return false
+    }
 
     function add(path: string) {
+        if (!inScope(path)) return
         updatingCount++
         if (paths === 'none') return
         // keep the first and last ten without allocating a copy of the whole queue
@@ -166,17 +251,45 @@ export async function getDirectoryCacheStatus({ paths }: { paths?: 'none' | 'pre
     }
 }
 
-export function refreshDirectoryCache() {
-    if (!session) return
-    session.refreshAll = true
-    void session.run()
+export async function refreshDirectoryCache({ uri = '/' }: { uri?: string } = {}) {
+    await configuring
+    if (!session) return {}
+    if (uri === '/') {
+        session.refreshAll = true
+        void session.run()
+    }
+    else {
+        const scope = session.plan.scopes.get(uri)
+        if (scope?.size)
+            requestRefresh(session, scope)
+    }
+    return {}
 }
 
-export function getCachedDirectory(path: string) {
+function requestRefresh(current: Session, paths: Iterable<string>) {
+    for (const path of paths)
+        current.dirty.set(path, true)
+    void current.run()
+}
+
+export async function getCachedDirectory(source: string) {
     const current = session
     if (!current) return
-    path = cachePath(current, path)
-    if (current.unavailable.has(path) || !hasWatcherCoverage(current, path)) return
+    const path = cachePath(current, source)
+    if (current.unavailable.has(path) || !hasCacheCoverage(current, path)) return
+    // on Linux a recursive watcher can miss a replaced symlink because it follows the old target
+    if (process.platform === 'linux' && path !== source && current.aliases.size) {
+        const alias = cacheBoundary(current.aliases, normalizeCachePath(source))
+        if (alias && current.plan.modes.get(alias) === true && isWatching(current, dirname(alias))) {
+            const previous = current.aliases.get(alias)
+            const target = await realpath(alias).catch(() => undefined)
+            if (!target || session !== current) return
+            if (target !== previous) {
+                requestRefresh(current, [alias])
+                return
+            }
+        }
+    }
     return current.directories.get(path)
 }
 
@@ -185,34 +298,41 @@ export function getDirectoryCacheState(path: string) {
     if (!current) return
     path = cachePath(current, path)
     if (current.failures.has(path)) return false
-    if (current.directories.has(path) && hasWatcherCoverage(current, path)) return true
+    if (current.directories.has(path) && hasCacheCoverage(current, path)) return true
 }
 
 export function invalidateDirectoryCache(...paths: string[]) {
     const current = session
     if (!current) return
+    const { directories, reading } = current
     for (const path of paths) {
         let parent = cachePath(current, dirname(path))
-        while (!current.directories.has(parent) && dirname(parent) !== parent)
+        const target = cachePath(current, path)
+        if (!included(current, parent) && !tracked(target)) continue
+        while (!tracked(parent) && dirname(parent) !== parent)
             parent = dirname(parent)
-        // HFS mutations must be visible before the asynchronous watcher catches up
-        if (current.directories.has(parent)) {
+        if (tracked(parent)) {
             current.unavailable.add(parent)
             markDirty(current, parent, false)
         }
-        const target = cachePath(current, path)
-        if (current.directories.has(target)) {
-            for (const directory of current.directories.keys())
+        if (tracked(target)) {
+            for (const directory of directories.keys())
                 if (containsPath(target, directory))
                     current.unavailable.add(directory)
             markDirty(current, target, true)
         }
     }
     void current.run()
+
+    function tracked(path: string) {
+        // the initial read can already have buffered a listing before its first snapshot exists
+        return directories.has(path) || reading?.path === path
+    }
 }
 
 function stopSession() {
     if (!session) return
+    session.timers.forEach(clearInterval)
     for (const watcher of session.watchers.values())
         watcher.close()
     for (const watcher of session.parents.values())
@@ -236,11 +356,6 @@ function cachePath(current: Session, path: string) {
     return path
 }
 
-function normalizeCachePath(path: string) {
-    path = resolve(path)
-    return process.platform === 'win32' ? normalizeFilenameForPlatform(path, 'win32') : path
-}
-
 function containsPath(parent: string, path: string) {
     const rel = relative(parent, path)
     return rel === '' || rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel)
@@ -254,7 +369,7 @@ async function run(current: Session) {
         current.refreshAll = false
         if (full)
             console.debug('directory cache: building')
-        const jobs = full ? current.sources.map(path => [path, true] as const) : [...current.dirty]
+        const jobs = full ? current.plan.sources.map(path => [path, true] as const) : [...current.dirty]
         // dirty is cleared before scanning; keep active subtrees visible until their recursive scan finishes
         current.updating = new Set(jobs.map(([path]) => path))
         current.dirty.clear()
@@ -262,24 +377,32 @@ async function run(current: Session) {
         const roots = new Set<string>()
         for (const [path, recursive] of jobs) {
             if (session !== current || quitting) return
-            await scan(path, recursive, full || current.watchRoots.has(path))
+            await scan(path, recursive, full || current.plan.modes.has(path) || current.rootWatching.has(path))
             current.updating.delete(path)
         }
         if (full && session === current) {
+            for (const path of current.watchFailures.keys())
+                if (!roots.has(path))
+                    current.watchFailures.delete(path)
+            // a failed first read has no snapshot to clean up when the path disappears
+            for (const path of current.failures.keys())
+                if (!seen.has(path))
+                    current.failures.delete(path)
             for (const path of current.directories.keys())
                 if (!seen.has(path)) {
                     current.directories.delete(path)
                     current.unavailable.delete(path)
-                    current.failures.delete(path)
                 }
             for (const [path, watcher] of current.watchers)
-                if (!seen.has(path)) {
+                if (!seen.has(path) || !current.rootWatching.get(path)) {
                     watcher.close()
                     current.watchers.delete(path)
-                    current.watchRoots.delete(path)
                 }
+            for (const path of current.rootWatching.keys())
+                if (!seen.has(path))
+                    current.rootWatching.delete(path)
             for (const [path, watcher] of current.parents)
-                if (!roots.has(path)) {
+                if (!roots.has(path) || !isWatching(current, path)) {
                     watcher.close()
                     current.parents.delete(path)
                 }
@@ -290,14 +413,19 @@ async function run(current: Session) {
             console.log(`directory cache: ready in ${((Date.now() - started) / 1000).toFixed(1)}s, ${entries.toLocaleString()} entries in ${current.directories.size.toLocaleString()} directories`)
         }
 
-        async function scan(path: string, recursive: boolean, watchRoot=false) {
+        async function scan(path: string, recursive: boolean, isRoot=false) {
             if (session !== current || quitting) return
             path = normalizeCachePath(path)
-            let watchable = true
-            if (watchRoot) {
+            const watching = isRoot && isWatching(current, path)
+            let watchable = watching
+            let rootError: string | undefined
+            if (isRoot) {
                 const source = path
                 try {
                     const physical = normalizeCachePath(await realpath(path))
+                    const linkedRoot = physical !== source && !current.plan.modes.has(source)
+                        ? cacheBoundary(current.boundaries, physical) : undefined
+                    if (linkedRoot && !current.boundaries.get(linkedRoot)) return
                     const stats = await statWithTimeout(physical)
                     if (session !== current) return
                     if (!stats.isDirectory()) {
@@ -311,19 +439,32 @@ async function run(current: Session) {
                     deleteAlias(current, path)
                     if (physical !== path)
                         setAlias(current, path, physical)
+                    // keep the alias for lookups, but let the other source run on its own schedule
+                    if (linkedRoot && linkedRoot !== cacheBoundary(current.boundaries, source)) {
+                        roots.add(source)
+                        if (watchable)
+                            watchParent(current, source)
+                        return
+                    }
                     path = physical
+                    // recompute on a full scan since the last watched link to a shared target may be gone
+                    if (watching || (full ? !roots.has(path) : !current.rootWatching.has(path)))
+                        current.rootWatching.set(path, watching)
                 }
-                catch {
+                catch (error) {
+                    rootError = (error as NodeJS.ErrnoException)?.code
                     path = cachePath(current, path)
                     current.watchers.get(path)?.close()
                     current.watchers.delete(path)
-                    current.watchRoots.delete(path)
+                    current.rootWatching.delete(path)
                     watchable = false
                 }
                 if (session !== current || quitting) return
                 roots.add(source)
                 roots.add(path)
-                watchParent(current, source)
+                current.watchFailures.delete(path)
+                if (watching)
+                    watchParent(current, source)
                 if (watchable) {
                     watchParent(current, path)
                     ensureWatcher(current, path)
@@ -335,8 +476,7 @@ async function run(current: Session) {
             const entries: CachedEntry[] = []
             try {
                 const rootStats = process.platform === 'win32' ? await statWithTimeout(path) : undefined
-                if (rootStats)
-                    current.reading = { path, stats: rootStats }
+                current.reading = { path, stats: rootStats }
                 await walkDir(path, { diskOnly: true, rootStats }, async entry => {
                     if (session !== current || quitting) return null
                     const stats = entry.stats || await statWithTimeout(join(path, entry.name))
@@ -351,18 +491,21 @@ async function run(current: Session) {
                 events.emit('directoryCacheUpdated', { path, entries })
                 current.failures.delete(path)
                 if (!current.dirty.has(path)) {
-                    if (hasWatcherCoverage(current, path))
+                    if (hasCacheCoverage(current, path))
                         current.unavailable.delete(path)
                     else
                         current.unavailable.add(path)
                 }
             }
-            catch {
+            catch (error) {
                 if (session !== current) return
                 current.unavailable.add(path)
-                current.failures.add(path)
+                // a child may disappear between readdir and stat, invalidating the snapshot of its still existing parent
+                const err = error as NodeJS.ErrnoException
+                const missingPath = !rootError && err?.code === 'ENOENT' && err.path && dirname(err.path) === path ? err.path : undefined
+                current.failures.set(path, { code: rootError ?? err?.code, missingPath })
                 preserve(path)
-                if (watchRoot && watchable) {
+                if (watchable) {
                     current.watchers.get(path)?.close()
                     current.watchers.delete(path)
                     ensureWatcher(current, path)
@@ -379,16 +522,23 @@ async function run(current: Session) {
                     if (entry.isLink)
                         current.refreshAll = true
                     deleteAlias(current, removed)
+                    for (const key of current.failures.keys())
+                        if (containsPath(removed, key) && !current.boundaries.has(key))
+                            current.failures.delete(key)
                     for (const key of current.directories.keys())
                         if (containsPath(removed, key)) {
+                            // a queued event for this deleted subfolder would report a spurious read error
+                            if (!full && !current.boundaries.has(key))
+                                seen.add(key)
                             current.directories.delete(key)
                             current.unavailable.delete(key)
-                            current.failures.delete(key)
                         }
                 }
             for (const entry of entries) {
                 if (!isFolder(entry)) continue
                 const child = join(path, entry.name)
+                // explicit sources are scheduled separately or excluded
+                if (current.boundaries.has(normalizeCachePath(child))) continue
                 if (recursive || entry.isLink || !current.directories.has(cachePath(current, child)))
                     await scan(child, recursive, entry.isLink)
             }
@@ -399,6 +549,7 @@ async function run(current: Session) {
             for (const entry of current.directories.get(path) || []) {
                 if (!isFolder(entry)) continue
                 const child = cachePath(current, join(path, entry.name))
+                if (current.boundaries.has(child)) continue
                 if (entry.isLink) {
                     roots.add(join(path, entry.name))
                     roots.add(child)
@@ -419,19 +570,29 @@ function isFolder(entry: CachedEntry) {
 function markDirty(current: Session, path: string, recursive: boolean) {
     // a later file event must not downgrade an already queued subtree refresh
     path = cachePath(current, path)
+    if (!included(current, path)) return
     current.dirty.set(path, recursive || current.dirty.get(path) || false)
 }
 
-function hasWatcherCoverage(current: Session, path: string) {
-    // every root needs both change and replacement observers before its snapshot is safe to serve
+function isWatching(current: Session, path: string) {
+    const mode = current.boundaries.get(path)
+    if (mode !== undefined) return cachePolicy(mode) === 'watch'
+    const root = cacheBoundary(current.rootWatching, path)
+    return root !== undefined && current.rootWatching.get(root)!
+}
+
+function hasCacheCoverage(current: Session, path: string) {
+    // every watched root needs both change and replacement observers before its snapshot is safe to serve
     let foundRoot = false
     let foundWatcher = false
     while (true) {
-        if (current.watchRoots.has(path)) {
+        const watching = current.rootWatching.get(path)
+        if (watching === false && !foundRoot) return true
+        if (watching) {
             foundRoot = true
             if (!hasParentWatcher(path)) return false
             for (const alias of current.aliasesByTarget.get(path) || [])
-                if (!hasParentWatcher(alias)) return false
+                if (isWatching(current, alias) && !hasParentWatcher(alias)) return false
         }
         if (current.watchers.has(path))
             foundWatcher = true
@@ -450,6 +611,8 @@ function setAlias(current: Session, alias: string, target: string) {
     deleteAlias(current, alias)
     current.aliases.set(alias, target)
     addAliasTarget(current, alias, target)
+    if ([...current.plan.modes.keys()].some(source => containsPath(alias, source)))
+        updateBoundaries(current)
 }
 
 function addAliasTarget(current: Session, alias: string, target: string) {
@@ -463,6 +626,8 @@ function deleteAlias(current: Session, alias: string) {
     const target = current.aliases.get(alias)
     if (!target) return
     current.aliases.delete(alias)
+    if ([...current.plan.modes.keys()].some(source => containsPath(alias, source)))
+        updateBoundaries(current)
     const aliases = current.aliasesByTarget.get(target)
     aliases?.delete(alias)
     if (!aliases?.size)
@@ -477,7 +642,7 @@ function watchParent(current: Session, path: string) {
         try {
             const child = normalizeCachePath(join(parent, relative(parent, path).split(sep)[0]!))
             // an available ancestor lets missing mount points and replaced roots rejoin the cache later
-            const watcher = watch(parent, { persistent: false }, (event, filename) => {
+            const watcher = watch(parent, { recursive: false, persistent: false }, (event, filename) => {
                 if (session !== current || event !== 'rename'
                     || filename && normalizeCachePath(join(parent, String(filename))) !== child) return
                 watcher.close()
@@ -488,23 +653,26 @@ function watchParent(current: Session, path: string) {
                 current.refreshAll = true
                 void current.run()
             })
-            watcher.on('error', () => {
+            watcher.on('error', error => {
                 watcher.close()
                 current.parents.delete(path)
+                watchFailed(current, cachePath(current, path), error)
             })
             current.parents.set(path, watcher)
             return
         }
-        catch {
+        catch (error) {
             const ancestor = dirname(parent)
-            if (ancestor === parent) return
+            if (ancestor === parent) {
+                watchFailed(current, cachePath(current, path), error)
+                return
+            }
             parent = ancestor
         }
 }
 
 function ensureWatcher(current: Session, path: string) {
     path = normalizeCachePath(path)
-    current.watchRoots.add(path)
     if ([...current.watchers.keys()].some(root => containsPath(root, path))) return
     try {
         const watcher = watch(path, { recursive: true, persistent: false }, async (event, filename) => {
@@ -512,29 +680,46 @@ function ensureWatcher(current: Session, path: string) {
             if (filename) {
                 const changed = normalizeCachePath(join(path, String(filename)))
                 // NTFS can report our own directory read as a change to its last access time
-                if (event === 'change' && current.reading?.path === changed) {
+                if (event === 'change' && current.reading?.path === changed && current.reading.stats) {
                     const before = current.reading.stats
-                    current.reading = undefined
+                    current.reading.stats = undefined
                     const after = await statWithTimeout(changed).catch(() => undefined)
                     if (session !== current) return
                     if (after && after.atimeMs !== before.atimeMs && after.ctimeMs === before.ctimeMs
                         && after.mtimeMs === before.mtimeMs && after.ino === before.ino) return
                 }
+                // enabled subfolders can use an ancestor's notifications without requesting their own watcher
                 markDirty(current, dirname(changed), false)
-                if (current.directories.has(changed))
+                // a replacement may have no snapshot or may point to a new target
+                if (event === 'rename' && current.plan.modes.get(changed) === true)
+                    current.dirty.set(changed, true)
+                else if (current.directories.has(changed))
                     markDirty(current, changed, event === 'rename')
             }
-            else
+            else {
                 markDirty(current, path, true)
+                // the ancestor scan stops at explicitly configured subfolders
+                for (const [source, mode] of current.plan.modes)
+                    if (mode === true && containsPath(path, source))
+                        current.dirty.set(source, true)
+            }
             void current.run()
         })
-        watcher.on('error', () => {
+        watcher.on('error', error => {
             watcher.close()
             current.watchers.delete(path)
             current.unavailable.add(path)
+            watchFailed(current, path, error)
             // retry on the next full refresh; immediate retries can loop on unsupported filesystems
         })
         current.watchers.set(path, watcher)
     }
-    catch {}
+    catch (error) {
+        watchFailed(current, path, error)
+    }
+}
+
+function watchFailed(current: Session, path: string, error: unknown) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code) current.watchFailures.set(path, code)
 }

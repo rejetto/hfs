@@ -48,7 +48,7 @@ export async function walkDir(path: string, { depth = 0, hidden = true, parallel
 }, cb: (e: DirStreamEntry) => Promisable<void | null | false>) {
     let nextYield = useCache ? performance.now() + CACHED_WALK_SLICE_MS : 0
     let pendingYield: Promise<void> | undefined
-    const rootCached = useCache && getCachedDirectory(path)
+    const rootCached = useCache && await getCachedDirectory(path)
     if (!rootCached) {
         const root = rootStats ?? await statWithTimeout(path).catch(ignorePathError)
         if (!root?.isDirectory()) throw Error('ENOTDIR')
@@ -88,7 +88,7 @@ export async function walkDir(path: string, { depth = 0, hidden = true, parallel
         const res = !diskOnly && (await events.emitAsync('listDiskFolder', { path: base, ctx, hidden }))?.[0] // consider only first result
         const pluginReceiver = _.isFunction(res) && res || null
         const pluginIterator = _.isFunction(res?.[Symbol.asyncIterator] || res?.[Symbol.iterator]) && res as Dir
-        const cached = useCache && !pluginIterator && (relativePath ? getCachedDirectory(base) : rootCached)
+        const cached = useCache && !pluginIterator && (relativePath ? await getCachedDirectory(base) : rootCached)
 
         let completed = false
         try {

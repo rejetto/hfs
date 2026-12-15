@@ -84,8 +84,11 @@ export type VfsNodeAdminSend = {
 
 export const PERM_KEYS = typedKeys(defaultPerms)
 
+export const DIRECTORY_CACHE_MODES = [false, true, 'watch', 1, 4, 24, 168] as const
+export type DirectoryCache = typeof DIRECTORY_CACHE_MODES[number]
+
 export const VFS_STORED_KEYS: (keyof VfsNodeStored)[] = ['name', 'source', 'masks', 'default', 'accept', 'rename',
-    'mime', 'url', 'target', 'comment', 'icon', 'order', 'gui_asset', 'see_without_probing', 'children', ...PERM_KEYS]
+    'mime', 'url', 'target', 'comment', 'icon', 'order', 'directory_cache', 'gui_asset', 'see_without_probing', 'children', ...PERM_KEYS]
 
 export function isWhoObject(v: undefined | WhoVfs): v is WhoObject {
     return v !== null && typeof v === 'object' && !Array.isArray(v)

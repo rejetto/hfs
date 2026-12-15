@@ -4,14 +4,14 @@ import { createElement as h, Fragment, ReactNode, useId, useMemo, useCallback } 
 import { FieldProps } from '.'
 import {
     FormControl, FormControlLabel, FormLabel, MenuItem, Radio, InputLabel, Select, LinearProgress,
-    ListItemText, Checkbox, FilledInput, RadioGroup, TextField, FormHelperText, Button, Box
+    ListItemText, ListSubheader, Checkbox, FilledInput, RadioGroup, TextField, FormHelperText, Button, Box
 } from '@mui/material'
 import { SxProps } from '@mui/system'
 import { useIsMobile } from '@hfs/shared'
 
 type SelectOptions<T> = { [label:string]: T } | SelectOption<T>[]
 type SelectOption<T> = SelectOptionNormalized<T> | (T extends string | number ? T : never)
-interface SelectOptionNormalized<T> { label?: string, value: T, disabled?: boolean }
+interface SelectOptionNormalized<T> { label?: string, value: T, disabled?: boolean, subheader?: ReactNode }
 type RenderOption<T> = (option: SelectOptionNormalized<T>) => ReactNode
 
 export function SelectField<T>(props: FieldProps<T> & CommonSelectProps<T> & { defaultValue?: T, renderOption?: RenderOption<T> }) {
@@ -27,12 +27,15 @@ export function SelectField<T>(props: FieldProps<T> & CommonSelectProps<T> & { d
         value: currentOption ? jsonValue : '',
         disabled: normalizedOptions?.length === 0 || disabled,
         children: !normalizedOptions ? h(LinearProgress) : [
-            ...normalizedOptions.map((o, i) => h(MenuItem, {
-                key: i,
-                value: JSON.stringify(o?.value),
-                disabled: o?.disabled,
-                children: h(Fragment, { key: i }, renderOption!(o)) // without this fragment/key, a label as h(span) will produce warnings
-            })),
+            ...normalizedOptions.flatMap((o, i) => {
+                const item = h(MenuItem, {
+                    key: i,
+                    value: JSON.stringify(o?.value),
+                    disabled: o?.disabled,
+                    children: h(Fragment, { key: i }, renderOption!(o)) // without this fragment/key, a label as h(span) will produce warnings
+                })
+                return o.subheader ? [h(SelectSubheader, { key: 'header' + i }, o.subheader), item] : item
+            }),
             h('div', { key: -1 }, afterList),
         ],
         ...commonSelectProps(props),
@@ -46,6 +49,13 @@ export function SelectField<T>(props: FieldProps<T> & CommonSelectProps<T> & { d
             catch {}
         }
     })
+}
+
+// MUI passes role="option" and selection handlers to every direct child of Select
+function SelectSubheader({ children }: { children?: ReactNode }) {
+    return h(ListSubheader, { disableSticky: true, role: 'presentation',
+        sx: { mt: 1, py: 1, lineHeight: 1.4, borderTop: 1, borderColor: 'divider' },
+    }, children)
 }
 
 type MultiSelectFieldProps<T> = FieldProps<T[]> & CommonSelectProps<T> & {

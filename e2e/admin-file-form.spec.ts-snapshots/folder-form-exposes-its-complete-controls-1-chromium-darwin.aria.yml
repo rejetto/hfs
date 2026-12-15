@@ -61,14 +61,16 @@
 - switch "Serve as web-page if index.html is found"
 - text: Serve as web-page if index.html is found
 - paragraph: ...instead of showing list of files
-- switch "Treat as interface asset"
-- text: Treat as interface asset
-- paragraph: Excluded from download limits; logged only when interface logging is enabled
-- text: Comment
-- textbox "Comment"
 - switch "Show without probing disk source"
 - text: Show without probing disk source
 - paragraph: Don't access this folder's disk source when listing its parent
+- switch "Treat as interface asset"
+- text: Treat as interface asset
+- paragraph: Excluded from download limits; logged only when interface logging is enabled
+- text: Directory cache
+- combobox "Directory cache": Inherit (Disabled)
+- text: Comment
+- textbox "Comment"
 - text: Masks
 - textbox "Masks"
 - paragraph:

@@ -31,8 +31,6 @@ import { SERVER_CODE_SPLIT, parseServerCode } from '../../src/serverCode'
 import { highlight, languages } from 'prismjs'
 import { isCertError, isKeyError, suggestMakingCert } from './cert'
 import { useRoutedTab } from './routing'
-import { useInterval } from 'usehooks-ts'
-import DirectoryCacheDetails from './DirectoryCacheDetails'
 
 let loaded: Dict | undefined
 const TAB_PATHS = ['net', 'frontend', 'uploads', 'others']
@@ -51,8 +49,6 @@ export default function OptionsPage() {
     const snap = useSnapState()
     const { changes } = useSnapshot(pageState)
     const statusApi  = useApiEx<typeof adminApis.get_status>(data && 'get_status')
-    const [cacheDetailsOpen, setCacheDetailsOpen] = useState(false)
-    const cacheApi = useApiEx<typeof adminApis.get_directory_cache_status>(data && 'get_directory_cache_status', { paths: 'none' })
     const status = statusApi.data
     const reloadStatus = statusApi.reload
     const makeCert = () => suggestMakingCert(saved => {
@@ -62,14 +58,11 @@ export default function OptionsPage() {
         setTimeout(reloadStatus, 2000) // try again in case it's very slow
     })
     useEffect(() => void reloadStatus(), [data]) //eslint-disable-line
-    useEffect(() => void cacheApi.reload(), [data]) //eslint-disable-line
     const sm = useBreakpoint('sm')
     const saveBtnRef = useRef<HTMLButtonElement>(null)
     const tabsSticky = useFixSticky()
     const formApi = useRef<FormApi>()
     const [tab, setTab] = useRoutedTab('options', TAB_PATHS)
-    // polling must not abort a status request that is still waiting on the server
-    useInterval(() => { if (!cacheApi.loading) void cacheApi.reload() }, tab === 3 && !cacheDetailsOpen ? 1000 : null)
     const fieldTabs: Dict<number> = {}
 
     const admins = useApiEx('get_admins').data?.list
@@ -288,32 +281,6 @@ export default function OptionsPage() {
                 { k: CFG.keep_session_alive, comp: BoolField, sm: 3, helperText: t`frontend_page_open_session_hint` },
                 { k: CFG.session_duration, comp: NumberField, sm: 3, md: 3, min: 5, unit: "seconds", required: true },
                 { k: CFG.size_1024, label: t`KB size`, comp: SelectField, sm: 3, options: { 1000: false, 1024: true } },
-                { k: CFG.directory_cache, comp: SelectField, sm: 3, label: t`Directory cache`, options: [
-                        { label: t`Never`, value: 0 },
-                        { label: t`At start`, value: -1 },
-                        { label: t`Every 1 hour`, value: 1 },
-                        { label: t`Every 4 hours`, value: 4 },
-                        { label: t`Every 24 hours`, value: 24 },
-                    ], helperText: h('span', { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start' } },
-                        h('span', { style: { display: 'inline-flex', gap: '0.5em' } },
-                            cacheApi.error ? h('span', { role: 'alert' }, String(cacheApi.error)) : cacheApi.data?.enabled && h(LinkBtn, {
-                                async onClick() {
-                                    setCacheDetailsOpen(true)
-                                    await alertDialog(h(DirectoryCacheDetails), { title: t`Directory cache` })
-                                    setCacheDetailsOpen(false)
-                                    cacheApi.reload()
-                                },
-                            }, cacheApi.data.updatingCount ? t`Updating` : t`Ready`),
-                            cacheApi.data?.enabled && values[CFG.directory_cache] && !cacheApi.data.updatingCount && h(LinkBtn, {
-                                onClick: () => apiCall('refresh_directory_cache').then(() => toast(t`Refresh requested`), alertDialog),
-                            }, t`Refresh now`),
-                        ),
-                        Boolean(values[CFG.directory_cache]) && h('span', {}, t`HFS also watches for changes.`),
-                        values[CFG.directory_cache] === -1 && Boolean(cacheApi.data?.networkPaths.length)
-                        && wikiLink('Directory-cache', t`Periodic refresh is recommended`),
-                    )
-                },
-
                 { k: CFG.open_browser_at_start, comp: BoolField, label: t`Open browser on startup`, xs: 12, sm: 6, md: 3,
                     helperText: t`Automatically opens the admin-panel` },
                 { k: CFG.zip_calculate_size_for_seconds, comp: NumberField, xs: 12, sm: 6, md: 3, unit: "seconds", required: true,
@@ -439,8 +406,6 @@ export default function OptionsPage() {
         if (onHttps && certChange && !await confirmDialog(t`You may disrupt https service, kicking you out`))
             return
         await apiCall('set_config', { values: toSave })
-        if (CFG.directory_cache in toSave)
-            cacheApi.reload()
         if (CFG.split_uploads in toSave)
             await alertDialog(t`split_uploads_reload_notice`, 'warning')
         const ip = ipForUrl(loc.hostname)

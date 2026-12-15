@@ -5,7 +5,7 @@ import { createElement as h, forwardRef, memo, ReactNode, useEffect, useMemo, us
 import { t } from './i18n'
 import { Alert, Box, Link, useTheme } from '@mui/material'
 import {
-    BoolField, DisplayField, FieldProps, Form, NumberField, SelectField
+    BoolField, DisplayField, type FieldDescriptor, FieldProps, Form, NumberField, SelectField
 } from '@hfs/mui-grid-form'
 import { UseApi } from './api'
 import {
@@ -25,6 +25,7 @@ import { AddVfsBtn } from './VfsMenuBar'
 import { SYS_ICONS } from '@hfs/frontend/src/sysIcons'
 import { TextEditorField } from './TextEditor'
 import { type AccountsApi, perm2word, WhoField, type WhoFieldProps, who2desc } from './WhoField'
+import { directoryCacheField } from './DirectoryCacheDetails'
 import { changeBaseUrl } from './baseUrl'
 
 const ACCEPT_LINK = "https://developer.mozilla.org/en-US/docs/Web/HTML/Attributes/accept"
@@ -73,7 +74,6 @@ export default function FileForm({ file, addToBar, statusApi, accountsApi, done,
     const showTimestamps = !isLink && (xl || hasSource)
     const showSize = !isLink && xl || (hasSource && !realFolder)
     const showAccept = file.accept! > '' || isDir && (file.can_upload ?? file.inherited?.can_upload)
-    const showWebsite = isDir
     const autoApply = isSideBreakpoint
     const barColors = useDialogBarColors()
     const actions = [
@@ -107,7 +107,8 @@ export default function FileForm({ file, addToBar, statusApi, accountsApi, done,
             stickyBar: true,
             addToBar: actions,
             save: {
-                ...propsForModifiedValues(isModifiedConfig(values, rest) || values.gui_asset !== rest.gui_asset),
+                ...propsForModifiedValues(isModifiedConfig(values, rest) || values.gui_asset !== rest.gui_asset
+                    || values.directory_cache !== rest.directory_cache),
                 children: t`Apply`,
                 startIcon: h(Check),
                 async onClick() {
@@ -170,31 +171,51 @@ export default function FileForm({ file, addToBar, statusApi, accountsApi, done,
             showSize && { k: 'size', label: t`Size`, comp: DisplayField, sm: 6, lg: 4, toField: formatBytes },
             showTimestamps && { k: 'birthtime', comp: DisplayField, sm: 6, lg: showSize && 4, label: t`Created`, toField: formatTimestamp },
             showTimestamps && { k: 'mtime', comp: DisplayField, sm: 6, lg: showSize && 4, label: t`Modified`, toField: formatTimestamp },
-            showAccept && { k: 'accept', label: t`Accept on upload`, placeholder: t`No filter set here`, xl: showWebsite ? 4 : 12,
-                helperText: h('span', {}, t`The file type filter applies only in the frontend.`, ' ', h(Link, { href: ACCEPT_LINK, target: '_blank' }, t`Example: .zip`)) },
-            showWebsite && { k: 'default', comp: BoolField, xl: showAccept ? 8 : 12,
-                label: t(inheritedDefault && values.default == null ? 'serve_index_html_inherited' : 'serve_index_html'),
-                value: values.default ?? inheritedDefault,
-                toField: Boolean, fromField: (v:boolean) => v && !inheritedDefault ? 'index.html' : v ? null : false,
-                helperText: md(t`...instead of showing list of files`)
-            },
-            !isLink && {
-                k: 'gui_asset', comp: BoolField, xl: 6,
-                label: t`Treat as interface asset` + (byMasks?.gui_asset === undefined ? '' : ` (${t`from masks`})`),
-                value: values.gui_asset ?? implicitGuiAsset ?? false,
-                fromField: (v: boolean) => v === Boolean(implicitGuiAsset) ? null : v,
-                helperText: t`Excluded from download limits; logged only when interface logging is enabled`,
-            },
-            { k: 'comment', label: t`Comment`, multiline: true, xl: true },
-            isDir && hasSource && { k: 'see_without_probing', comp: BoolField, xl: 6,
-                label: t`Show without probing disk source`, helperText: t`vfs_dont_probe_source_hint` },
-            isDir && { k: 'masks', label: t`Masks`, multiline: true, xl: 6,
-                toField: yaml.stringify, fromField: v => v ? yaml.parse(v) : undefined,
-                comp: TextEditorField, lang: 'yaml',
-                helperText: [t`vfs_yaml_field_warning`, wikiLink('Masks-field', t`Read more`)]
-            },
+            ...fieldRow(
+                isDir && { k: 'default', comp: BoolField,
+                    label: t(inheritedDefault && values.default == null ? 'serve_index_html_inherited' : 'serve_index_html'),
+                    value: values.default ?? inheritedDefault,
+                    toField: Boolean, fromField: (v:boolean) => v && !inheritedDefault ? 'index.html' : v ? null : false,
+                    helperText: md(t`...instead of showing list of files`)
+                },
+                realFolder && { k: 'see_without_probing', comp: BoolField,
+                    label: t`Show without probing disk source`, helperText: t`vfs_dont_probe_source_hint` },
+                showAccept && { k: 'accept', label: t`Accept on upload`, placeholder: t`No filter set here`,
+                    helperText: h('span', {}, t`The file type filter applies only in the frontend.`, ' ', h(Link, { href: ACCEPT_LINK, target: '_blank' }, t`Example: .zip`)) },
+            ),
+            ...fieldRow(
+                !isLink && {
+                    k: 'gui_asset', comp: BoolField,
+                    label: t`Treat as interface asset` + (byMasks?.gui_asset === undefined ? '' : ` (${t`from masks`})`),
+                    value: values.gui_asset ?? implicitGuiAsset ?? false,
+                    fromField: (v: boolean) => v === Boolean(implicitGuiAsset) ? null : v,
+                    helperText: t`Excluded from download limits; logged only when interface logging is enabled`,
+                },
+                isDir && directoryCacheField(file, values.directory_cache),
+            ),
+            ...fieldRow(
+                { k: 'comment', label: t`Comment`, multiline: true },
+                isDir && { k: 'masks', label: t`Masks`, multiline: true,
+                    toField: yaml.stringify, fromField: v => v ? yaml.parse(v) : undefined,
+                    comp: TextEditorField, lang: 'yaml',
+                    helperText: [t`vfs_yaml_field_warning`, wikiLink('Masks-field', t`Read more`)]
+                },
+            ),
         ]
     })
+
+    // keep optional fields from pushing the next group into a different column
+    function fieldRow(...fields: (FieldDescriptor | false | undefined)[]) {
+        const visible = onlyTruthy(fields)
+        return visible.map((field, index) => ({
+            ...field,
+            // keep the two switches together when Accept wraps onto a separate row
+            sm: visible.length === 1 || index === 2 ? 12 : 6,
+            xl: 12 / visible.length,
+            // the panel can get narrower when the tree or the navigation expands
+            parentProps: { sx: { minWidth: { sm: 'min(100%, 15rem)', xl: 0 }, flexGrow: { sm: 1, xl: 0 } } },
+        }))
+    }
 
     function perm(perm: keyof VfsPerms, helperText?: ReactNode, props: Partial<WhoFieldProps>={}) {
         if (!show[perm]) return null

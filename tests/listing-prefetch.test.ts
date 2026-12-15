@@ -75,7 +75,7 @@ exports.init = api => {
 `)
     await writeFile(join(cwd, 'config.yaml'), JSON.stringify({
         port: 0, https_port: -1, listen_interface: '127.0.0.1', open_browser_at_start: false,
-        log: '', error_log: '', enable_plugins: ['probe'], directory_cache: 0,
+        log: '', error_log: '', enable_plugins: ['probe'],
         vfs: { children: groups.map(name => ({ name, source: join(cwd, name), masks: { 'file-hidden.txt': { can_see: false } } })) },
     }))
     const child = spawn(process.execPath, ['--require', join(cwd, 'preload.cjs'), resolve(__dirname, '../dist/src/index.js'), '--cwd', cwd, '--no-central'], {

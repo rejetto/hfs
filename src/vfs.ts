@@ -3,7 +3,7 @@
 import fs from 'fs/promises'
 import { basename, dirname, extname, join, resolve, sep } from 'path'
 import {
-    CFG, makeMatcher, setHidden, onlyTruthy, isValidFileName, throw_, VfsPerms, WhoVfs, debounceAsync, pathEncode,
+    CFG, type DirectoryCache, makeMatcher, setHidden, onlyTruthy, isValidFileName, throw_, VfsPerms, WhoVfs, debounceAsync, pathEncode,
     isWhoObject, WHO_ANY_ACCOUNT, WHO_ADMIN, defaultPerms, PERM_KEYS, HTTP_SERVER_ERROR, try_, matches, Promisable,
     statWithTimeout, safeDecodeURIComponent, getUncHost, Who, enforceFinal, hasFinalSlash, normalizeFilenameForPlatform, pendingPromise, PendingPromise,
 } from './misc'
@@ -45,6 +45,7 @@ export interface VfsNodeStored extends VfsPerms {
     comment?: string
     icon?: string
     order?: number
+    directory_cache?: DirectoryCache
     gui_asset?: boolean
     see_without_probing?: boolean // show this folder in its parent without waking its disk source
 }
