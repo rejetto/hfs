@@ -5484,8 +5484,11 @@ describe('admin', () => {
             await reqList(uri, { inList: ['initial.txt'] }, undefined, { jar: {} })()
             const cached = await reqApi('get_file_list', { uri, search: 'initial' }, 200, { jar: {} })()
             const uncached = await reqApi('get_file_list', { uri, search: 'initial', cache: 'no' }, 200, { jar: {} })()
-            if (!_.isEqual(cached, uncached))
-                throw Error('cached and uncached searches differ')
+            // parallel traversal can return matches from different folders in either order
+            for (const result of [cached, uncached])
+                result.list = _.sortBy(result.list, 'n')
+            assert.deepEqual(_.map(cached.list, 'n'), process.platform === 'win32' ? ['Docs/initial.txt', 'initial.txt'] : ['initial.txt'])
+            assert.deepEqual(cached, uncached)
 
             await writeFile(initial, 'after')
             await req(uri + 'initial.txt', /^after$/, { jar: {} })()
