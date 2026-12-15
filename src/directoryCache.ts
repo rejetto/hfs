@@ -12,6 +12,7 @@ import { statWithTimeout } from './util-files'
 import { walkDir } from './walkDir'
 import { detectNetworkPaths } from './networkPaths'
 import { getNodeName, vfs } from './vfs'
+import { DESCRIPT_ION } from './comments'
 
 export type CachedEntry = {
     name: string
@@ -19,8 +20,12 @@ export type CachedEntry = {
     hidden: boolean
     isLink: boolean
 }
+type CachedDirectory = {
+    entries: readonly CachedEntry[]
+    hasDescriptIon: boolean
+}
 type Session = {
-    directories: Map<string, readonly CachedEntry[]>
+    directories: Map<string, CachedDirectory>
     aliases: Map<string, string>
     aliasesByTarget: Map<string, Set<string>>
     unavailable: Set<string>
@@ -50,7 +55,7 @@ export type DirectoryCacheListener = (directory: { path: string, entries: readon
 
 export function onDirectoryCache(listener: DirectoryCacheListener) {
     const off = events.on('directoryCacheUpdated', listener)
-    for (const [path, entries] of session?.directories || [])
+    for (const [path, { entries }] of session?.directories || [])
         listener({ path, entries })
     return off
 }
@@ -110,6 +115,8 @@ export function initDirectoryCache() {
         vfs.sub(scheduleConfiguration)
     })
     events.on('uploadFinished', ({ fullPath }: { fullPath: string }) => invalidateDirectoryCache(fullPath))
+    // the first comment must be visible before its watcher notification arrives
+    events.on('commentFileCreated', (path: string) => invalidateDirectoryCache(path))
     onProcessExit(() => {
         stopSession()
         session = undefined
@@ -191,10 +198,10 @@ export async function getDirectoryCacheStatus({ paths, uri = '/', counts = true,
                     add(path)
         // the collapsed field only needs activity, so avoid walking every cached directory on each poll
         if (counts)
-            for (const [path, list] of current.directories)
+            for (const [path, directory] of current.directories)
                 if (inScope(path)) {
                     directories++
-                    entries += list.length
+                    entries += directory.entries.length
                 }
     }
     updating.push(...tail)
@@ -290,7 +297,11 @@ export async function getCachedDirectory(source: string) {
             }
         }
     }
-    return current.directories.get(path)
+    const directory = current.directories.get(path)
+    if (!directory) return
+    // an unwatched or outdated listing cannot rule out a newly created comment file
+    const fresh = isWatching(current, path) && !current.dirty.has(path) && !current.updating.has(path)
+    return { entries: directory.entries, hasDescriptIon: fresh ? directory.hasDescriptIon : undefined }
 }
 
 export function getDirectoryCacheState(path: string) {
@@ -409,7 +420,7 @@ async function run(current: Session) {
             for (const path of current.aliases.keys())
                 if (!roots.has(path))
                     deleteAlias(current, path)
-            const entries = [...current.directories.values()].reduce((total, list) => total + list.length, 0)
+            const entries = [...current.directories.values()].reduce((total, directory) => total + directory.entries.length, 0)
             console.log(`directory cache: ready in ${((Date.now() - started) / 1000).toFixed(1)}s, ${entries.toLocaleString()} entries in ${current.directories.size.toLocaleString()} directories`)
         }
 
@@ -474,12 +485,15 @@ async function run(current: Session) {
             seen.add(path)
             const previous = current.directories.get(path)
             const entries: CachedEntry[] = []
+            let hasDescriptIon = false
             try {
                 const rootStats = process.platform === 'win32' ? await statWithTimeout(path) : undefined
                 current.reading = { path, stats: rootStats }
                 await walkDir(path, { diskOnly: true, rootStats }, async entry => {
                     if (session !== current || quitting) return null
                     const stats = entry.stats || await statWithTimeout(join(path, entry.name))
+                    if (entry.name.length === DESCRIPT_ION.length && entry.name.toLowerCase() === DESCRIPT_ION)
+                        hasDescriptIon = true
                     entries.push({
                         name: entry.name, stats,
                         hidden: Boolean(entry.hidden), isLink: Boolean(entry.isLink),
@@ -487,7 +501,7 @@ async function run(current: Session) {
                 })
                 if (session !== current || quitting) return
                 // publish only complete directories; events arriving during the read remain queued for another pass
-                current.directories.set(path, entries)
+                current.directories.set(path, { entries, hasDescriptIon })
                 events.emit('directoryCacheUpdated', { path, entries })
                 current.failures.delete(path)
                 if (!current.dirty.has(path)) {
@@ -516,7 +530,7 @@ async function run(current: Session) {
                 current.reading = undefined
             }
             const names = new Set(entries.filter(isFolder).map(x => x.name))
-            for (const entry of previous || [])
+            for (const entry of previous?.entries || [])
                 if (isFolder(entry) && !names.has(entry.name)) {
                     const removed = join(path, entry.name)
                     if (entry.isLink)
@@ -546,7 +560,7 @@ async function run(current: Session) {
 
         function preserve(path: string) {
             // an unreachable source is not an empty directory; retain its last complete subtree
-            for (const entry of current.directories.get(path) || []) {
+            for (const entry of current.directories.get(path)?.entries || []) {
                 if (!isFolder(entry)) continue
                 const child = cachePath(current, join(path, entry.name))
                 if (current.boundaries.has(child)) continue

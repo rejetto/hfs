@@ -15,6 +15,8 @@ test('cache status counts complete snapshots and includes active recursive scans
     const cwd = await realpath(await mkdtemp(join(tmpdir(), 'hfs-cache-status-')))
     // the cache scans and reports paths using its Windows case normalization
     const source = process.platform === 'win32' ? normalizeFilenameForPlatform(join(cwd, 'shared'), 'win32') : join(cwd, 'shared')
+    const comments = normalizeCachePath(join(cwd, 'comments'))
+    const probe = join(cwd, 'comment-probe')
     const vanishing = join(cwd, 'manual-test', 'race', 'vanishing.txt')
     await mkdir(join(source, 'child'), { recursive: true })
     await writeFile(join(source, 'first.txt'), 'first')
@@ -27,6 +29,12 @@ test('cache status counts complete snapshots and includes active recursive scans
     // hold a real metadata read so the API can inspect a partially built recursive cache
     await writeFile(join(cwd, 'preload.cjs'), `
 const fs = require('node:fs/promises');
+const access = fs.access;
+fs.access = async function(path, ...args) {
+    if (String(path) === ${JSON.stringify(join(comments, 'DESCRIPT.ION'))})
+        await fs.writeFile(${JSON.stringify(probe)}, '');
+    return access.call(this, path, ...args);
+};
 const windows = process.platform === 'win32';
 const native = require('node:fs');
 const watch = native.watch;
@@ -90,6 +98,11 @@ metadata[method] = async function(path, ...args) {
             const { walkDir } = api.require('./walkDir')
             const source = ${JSON.stringify(source)}
             const cached = Boolean(await api.require('./directoryCache').getCachedDirectory(source))
+            let replayed
+            const off = api.onDirectoryCache(({ path, entries }) => {
+                if (path === source) replayed = entries.map(e => e.name).sort()
+            })
+            off()
             let visited = 0, timerFired = false, yielded = false
             await walkDir(source, { useCache: true }, () => {
                 if (++visited === 1) {
@@ -99,7 +112,7 @@ metadata[method] = async function(path, ...args) {
                 }
                 else yielded = timerFired
             })
-            ctx.body = { cached, visited, yielded }
+            ctx.body = { cached, visited, yielded, replayed }
             ctx.stop()
         } })`,
     }))
@@ -139,7 +152,7 @@ metadata[method] = async function(path, ...args) {
         assert.equal(await readFile(join(cwd, 'root-reads'), 'utf8'), '1', 'reading child must not queue a second scan of its parent')
     await t.test('a cached walk lets a pending timer run between entries', async () => {
         const walk = await fetch(base + '/cached-walk')
-        assert.deepEqual(await walk.json(), { cached: true, visited: 2, yielded: true })
+        assert.deepEqual(await walk.json(), { cached: true, visited: 2, yielded: true, replayed: ['child', 'first.txt'] })
     })
     await rm(join(cwd, 'release'))
     await rm(join(cwd, 'blocked'))
@@ -413,6 +426,33 @@ metadata[method] = async function(path, ...args) {
         assert.equal((await api('get_directory_cache_status', { uri: '/link/' })).entries, 2)
         assert.equal(await listed('/link/', 'old.txt'), false)
         assert.deepEqual((await watchers()).sort(), [baseDir, parent].sort())
+    })
+
+    await t.test('only watched snapshots can skip checking for a missing comment file', async () => {
+        const album = join(comments, 'album')
+        await mkdir(album, { recursive: true })
+        await writeFile(join(comments, 'song.mp3'), '')
+        await writeFile(join(album, 'track.mp3'), '')
+        await writeFile(join(album, 'DESCRIPT.ION'), 'track.mp3 existing note\n')
+        await api('set_config', { values: { vfs: { source: comments, directory_cache: 'watch', can_upload: true } } })
+        await idle()
+        const query = { search: '*.mp3', searchComment: 'note' }
+        const found = await api('get_file_list', query)
+        assert.equal(found.list.length, 1)
+        assert.equal(found.list[0].comment, 'existing note')
+        assert.equal((await api('get_file_list', { search: '*.mp3' })).list.length, 2)
+        await assert.rejects(readFile(probe), { code: 'ENOENT' })
+        await api('get_file_list', { ...query, cache: 'no' })
+        await readFile(probe)
+
+        await api('comment', { uri: '/song.mp3', comment: 'first note' })
+        assert.equal((await api('get_file_list', query)).list.length, 2)
+        await api('comment', { uri: '/song.mp3', comment: '' })
+        assert.equal((await api('get_file_list', query)).list.length, 1)
+        await api('set_vfs', { uri: '/', props: { directory_cache: true } })
+        await idle()
+        await writeFile(join(comments, 'descript.ion'), 'song.mp3 external note\n')
+        await waitFor(async () => (await api('get_file_list', query)).list.length === 2)
     })
 
     await t.test('Windows keeps long paths and locked entries in complete listings', { skip: process.platform !== 'win32' }, async () => {

@@ -67,8 +67,11 @@ test('file cache: repeated missing files recover after 100 ms, and attributes sk
     attribute = 'attribute comment'
     const beforeAttribute = checks
     assert.equal(await getCommentFor(file), 'attribute comment')
+    assert.equal(await getCommentFor(file, false), 'attribute comment')
     assert.equal(checks, beforeAttribute)
     attribute = undefined
+    assert.equal(await getCommentFor(file, false), undefined)
+    assert.equal(checks, beforeAttribute)
     assert.equal(await getCommentFor(file), 'fallback comment')
     attribute = ''
     assert.equal(await getCommentFor(file), 'fallback comment')

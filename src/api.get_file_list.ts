@@ -150,7 +150,7 @@ export const get_file_list: ApiHandler = async ({ uri='/', offset, limit, c, onl
                     let name = getNodeName(sub)
                     name = basename(name) || name // on Windows, basename('C:') === ''
                     if (fileMask && !nodeIsFolder(sub) && !await fileMask(name)
-                    || filterComment && !await filterComment(await getCommentFor(sub.source) || ''))
+                    || filterComment && !await filterComment(await getCommentFor(sub.source, sub.parentHasDescriptIon) || ''))
                         continue
                     if (!sub.see_without_probing && !sub.stats)
                         void nodeStats(sub)
@@ -205,7 +205,7 @@ export const get_file_list: ApiHandler = async ({ uri='/', offset, limit, c, onl
                 ? [undefined, node.comment, undefined] as const
                 : await Promise.all([
                     getDefaultFile(node, ctx).then(x => x ? true : undefined),
-                    node.comment ?? getCommentFor(source),
+                    node.comment ?? getCommentFor(source, node.parentHasDescriptIon),
                     nodeStats(node).catch(e => {
                         if (!isFolder || !node.children?.length) // folders with virtual children, keep them
                             throw e

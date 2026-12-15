@@ -8,6 +8,7 @@ import iconv from 'iconv-lite'
 import { rm } from 'node:fs/promises'
 import { finished } from 'stream/promises'
 import { expiringCache } from './expiringCache'
+import events from './events'
 
 export const DESCRIPT_ION = 'descript.ion'
 export const DESCRIPT_ION_ALT = 'DESCRIPT.ION'
@@ -15,20 +16,18 @@ const commentsStorage = defineConfig<'' | 'attr' | 'attr+ion'>(CFG.comments_stor
         v => ['', 'attr+ion'].includes(v)) // compiled tell us if we are using descript.ion
 const descriptIonEncoding = defineConfig(CFG.descript_ion_encoding, 'utf8')
 
-function readFromDescriptIon(path: string) {
-    return usingDescriptIon() && readDescriptIon(dirname(path)).then(x => x.get(basename(path)), () => undefined)
-}
-
 export function usingDescriptIon() {
     return commentsStorage.compiled()
 }
 
 const COMMENT_ATTR = 'comment'
 
-export async function getCommentFor(path?: string) {
+export async function getCommentFor(path?: string, parentHasDescriptIon = true) {
     if (!path) return
     const fromAttr = commentsStorage.get() ? await loadFileAttr(path, COMMENT_ATTR) : undefined
-    return fromAttr || await readFromDescriptIon(path) || undefined
+    if (fromAttr || !parentHasDescriptIon || !usingDescriptIon())
+        return fromAttr || undefined
+    return readDescriptIon(dirname(path)).then(x => x.get(basename(path)) || undefined, () => undefined)
 }
 
 export async function setCommentFor(path: string, comment: string) {
@@ -72,8 +71,10 @@ export async function moveCommentFor(from: string, to: string) {
 const setCommentDescriptIon = singleWorkerFromBatchWorker((jobs: [path: string, comment: string][]) => {
     const byFolder = _.groupBy(jobs, job => dirname(job[0])) // jobs in the same folder share one write and its success or failure
     const resultByFolder = _.mapValues(byFolder, async (jobs, folder) => {
+        let creating = false
         const comments = await readDescriptIon(folder).catch(e => {
             if (e?.code !== 'ENOENT') throw e
+            creating = true
             return new Map()
         })
         for (const [path, comment] of jobs) {
@@ -103,6 +104,8 @@ const setCommentDescriptIon = singleWorkerFromBatchWorker((jobs: [path: string, 
         ws.end()
         await finished(ws)
         invalidateFileCache(path)
+        if (creating)
+            events.emit('commentFileCreated', path)
     })
     return jobs.map(([path]) => resultByFolder[dirname(path)])
 })

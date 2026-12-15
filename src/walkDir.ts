@@ -45,7 +45,7 @@ export async function walkDir(path: string, { depth = 0, hidden = true, parallel
     useCache?: boolean,
     diskOnly?: boolean,
     rootStats?: Stats,
-}, cb: (e: DirStreamEntry) => Promisable<void | null | false>) {
+}, cb: (e: DirStreamEntry, parentHasDescriptIon?: boolean) => Promisable<void | null | false>) {
     let nextYield = useCache ? performance.now() + CACHED_WALK_SLICE_MS : 0
     let pendingYield: Promise<void> | undefined
     const rootCached = useCache && await getCachedDirectory(path)
@@ -93,7 +93,7 @@ export async function walkDir(path: string, { depth = 0, hidden = true, parallel
         let completed = false
         try {
             if (cached)
-                for (const entry of cached) {
+                for (const entry of cached.entries) {
                     // cached walks can run entirely in microtasks, so parallel branches share one turn of the event loop
                     if (performance.now() >= nextYield) {
                         pendingYield ??= wait(0).then(() => {
@@ -169,7 +169,7 @@ export async function walkDir(path: string, { depth = 0, hidden = true, parallel
             if (last && closingQ.length) // pending entries
                 last.closingBranch = Promise.resolve(closingQ.shift()!)
             last = entry
-            const res = await cb(entry)
+            const res = await cb(entry, cached ? cached.hasDescriptIon : undefined)
             if (res === null) return stopped = true
             if (res === false) return
             if (!depth || !entry.isDirectory()) return

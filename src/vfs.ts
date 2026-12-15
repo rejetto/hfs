@@ -55,6 +55,7 @@ export interface VfsNode extends VfsNodeStored { // include fields that are only
     parent?: VfsNode // available when original is available (therefore, only for isTemp)
     isFolder?: boolean // use nodeIsFolder() instead of relying on this field
     stats?: Promisable<Stats>
+    parentHasDescriptIon?: boolean
     vfsPath?: string // runtime-only; assign with setHidden so saveVfs doesn't persist it
 }
 export interface VfsNodeWithPath extends VfsNode {
@@ -607,7 +608,7 @@ export async function* walkNode(parent: VfsNodeWithPath, {
             try {
                 await walkDir(source, { depth, ctx, hidden: Boolean(hiddenMode), parallelizeRecursion, useCache,
                     onDirectoryEnd: path => { diskFolders.delete(path) },
-                }, async entry => {
+                }, async (entry, parentHasDescriptIon) => {
                     if (stream.destroyed || ctx?.isAborted())
                         return null
                     const {path} = entry // this path is not the original deprecated property: we are overwriting/reusing it
@@ -635,6 +636,7 @@ export async function* walkNode(parent: VfsNodeWithPath, {
                         parent: evaluatedParent.node,
                         rename: renameUnderPath(evaluatedParent.node.rename, physicalName),
                         stats: entry.stats,
+                        parentHasDescriptIon,
                     }, virtualName, evaluatedParent.node)
                     const rootMaskProperties: VfsNode = { isFolder }
                     const exceptions = applyPathMask(rootMaskProperties, virtualPath)
