@@ -1,7 +1,7 @@
 // This file is part of HFS - Copyright 2021-2023, Massimo Melina <a@rejetto.com> - License https://www.gnu.org/licenses/gpl-3.0.txt
 
 import fs from 'fs/promises'
-import { basename, dirname, extname, join, resolve, sep } from 'path'
+import { basename, dirname, extname, join, resolve, sep, toNamespacedPath } from 'path'
 import {
     CFG, type DirectoryCache, makeMatcher, setHidden, onlyTruthy, isValidFileName, throw_, VfsPerms, WhoVfs, debounceAsync, pathEncode,
     isWhoObject, WHO_ANY_ACCOUNT, WHO_ADMIN, defaultPerms, PERM_KEYS, HTTP_SERVER_ERROR, try_, matches, Promisable,
@@ -226,7 +226,7 @@ export async function nodeStats(node: VfsNode) {
 }
 
 async function isHiddenFile(path: string) {
-    return IS_WINDOWS ? new Promise(res => fswin.getAttributes(path, x => res(x?.IS_HIDDEN)))
+    return IS_WINDOWS ? new Promise(res => fswin.getAttributes(toNamespacedPath(path), x => res(x?.IS_HIDDEN)))
         : path[path.lastIndexOf('/') + 1] === '.'
 }
 

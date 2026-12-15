@@ -1,12 +1,13 @@
 import test from 'node:test'
 import yaml from 'yaml'
+import fswin from 'fswin'
 import { directoryCachePlan, normalizeCachePath } from '../src/directoryCachePlan'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtemp, mkdir, writeFile, readFile, rm, realpath, rename, utimes, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, resolve, toNamespacedPath } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { normalizeFilenameForPlatform } from '../src/cross'
 
@@ -54,9 +55,10 @@ const method = windows ? 'getAttributesAsync' : 'stat';
 const read = metadata[method];
 metadata[method] = async function(path, ...args) {
     if (String(path) === ${JSON.stringify(vanishing)}) await fs.unlink(path);
-    if (windows && String(path) === ${JSON.stringify(join(source, 'first.txt'))})
+    if (windows && String(path).endsWith('locked-entry.txt')) return null;
+    if (windows && String(path) === ${JSON.stringify(toNamespacedPath(join(source, 'first.txt')))})
         await fs.appendFile(${JSON.stringify(join(cwd, 'root-reads'))}, '1');
-    if (String(path) === ${JSON.stringify(join(source, 'child/slow.txt'))}) {
+    if (String(path) === ${JSON.stringify(toNamespacedPath(join(source, 'child/slow.txt')))}) {
         await fs.writeFile(${JSON.stringify(join(cwd, 'blocked'))}, '');
         while (!await fs.readFile(${JSON.stringify(join(cwd, 'release'))}).then(() => true, () => false))
             await new Promise(resolve => setTimeout(resolve, 10));
@@ -413,6 +415,28 @@ metadata[method] = async function(path, ...args) {
         assert.deepEqual((await watchers()).sort(), [baseDir, parent].sort())
     })
 
+    await t.test('Windows keeps long paths and locked entries in complete listings', { skip: process.platform !== 'win32' }, async () => {
+        const root = join(baseDir, 'long-path')
+        const subfolder = 'a'.repeat(140)
+        const folder = join(root, subfolder)
+        const name = 'b'.repeat(140) + '.txt'
+        const hidden = 'hidden-locked-entry.txt'
+        await mkdir(folder, { recursive: true })
+        await writeFile(join(folder, name), 'long')
+        await writeFile(join(root, 'locked-entry.txt'), 'locked')
+        await writeFile(join(root, hidden), 'hidden')
+        assert.ok(await fswin.setAttributesAsync(join(root, hidden), { IS_HIDDEN: true }))
+        await api('set_config', { values: { vfs: { source: root, directory_cache: true } } })
+        await idle()
+        assert.deepEqual((await status()).problems, [])
+        assert.equal((await status()).entries, 4)
+        for (const cache of [undefined, 'no']) {
+            assert.ok(await listed('/', 'locked-entry.txt', cache))
+            assert.equal(await listed('/', hidden, cache), false)
+            assert.ok(await listed('/' + subfolder + '/', name, cache))
+        }
+    })
+
     await t.test('missing watcher warns until refresh and a deleted subfolder leaves no warning', async () => {
         const root = join(baseDir, 'watch-outage')
         const child = join(root, 'child')
@@ -486,8 +510,8 @@ metadata[method] = async function(path, ...args) {
         return paths.map(normalizeCachePath).filter(path => path.startsWith(root))
     }
 
-    async function listed(uri: string, name: string) {
-        const { list } = await api('get_file_list', { uri })
+    async function listed(uri: string, name: string, cache?: string) {
+        const { list } = await api('get_file_list', { uri, cache })
         return list.some((entry: { n: string }) => entry.n === name)
     }
 
