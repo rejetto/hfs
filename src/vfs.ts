@@ -115,7 +115,7 @@ export async function isSameFilePath(a: string, b: string) {
     if (normalizeFilename(resolve(a)) === normalizeFilename(resolve(b)))
         return true
     try {
-        if (IS_WINDOWS) { // pkg's realpath preserves 8.3 names; expanding them here also preserves junction identity
+        if (IS_WINDOWS) { // expanding 8.3 names before following links preserves junction identity
             const [longA, longB] = await Promise.all([convertWindowsPath(a, true), convertWindowsPath(b, true)])
             if (longA && longB && normalizeFilename(resolve(longA)) === normalizeFilename(resolve(longB)))
                 return true

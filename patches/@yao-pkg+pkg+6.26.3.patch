@@ -1,0 +1,43 @@
+diff --git a/node_modules/@yao-pkg/pkg/prelude/bootstrap.js b/node_modules/@yao-pkg/pkg/prelude/bootstrap.js
+--- a/node_modules/@yao-pkg/pkg/prelude/bootstrap.js
++++ b/node_modules/@yao-pkg/pkg/prelude/bootstrap.js
+@@ -505,9 +505,6 @@
+     copyFile: fs.copyFile,
+   };
+
+-  ancestor.realpathSync.native = fs.realpathSync;
+-  ancestor.realpath.native = fs.realpath;
+-
+   const windows = process.platform === 'win32';
+
+   const docks = {};
+@@ -1266,8 +1263,15 @@
+     callback(null, realpathFromSnapshot(path_));
+   };
+
+-  fs.realpathSync.native = fs.realpathSync;
+-  fs.realpath.native = fs.realpath;
++  // native resolution keeps Windows short names consistent across upload checks
++  function nativeOutsideSnapshot(virtual, native) {
++    return function (path_) {
++      return (insideSnapshot(path_) ? virtual : native).apply(this, arguments);
++    };
++  }
++
++  fs.realpathSync.native = nativeOutsideSnapshot(fs.realpathSync, ancestor.realpathSync.native);
++  fs.realpath.native = nativeOutsideSnapshot(fs.realpath, ancestor.realpath.native);
+
+   // ///////////////////////////////////////////////////////////////
+   // readlink //////////////////////////////////////////////////////
+@@ -1685,7 +1689,10 @@
+     fs.promises.lstat = util.promisify(fs.lstat);
+
+     fs.promises.read = util.promisify(fs.read);
+-    fs.promises.realpath = util.promisify(fs.realpath);
++    fs.promises.realpath = nativeOutsideSnapshot(
++      util.promisify(fs.realpath),
++      ancestor_promises.realpath
++    );
+     fs.promises.readlink = util.promisify(fs.readlink);
+     fs.promises.fstat = util.promisify(fs.fstat);
+     fs.promises.statfs = util.promisify(fs.statfs);
