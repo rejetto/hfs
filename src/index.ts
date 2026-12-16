@@ -2,9 +2,9 @@
 // This file is part of HFS - Copyright 2021-2023, Massimo Melina <a@rejetto.com> - License https://www.gnu.org/licenses/gpl-3.0.txt
 
 import Koa from 'koa'
-import { apiWebSocketMiddleware } from './apiWebSocket'
 import mount from 'koa-mount'
-import './consoleLog'
+import './consoleLog' // capture startup messages before the WebSocket module loads const on Bun
+import { apiWebSocketMiddleware } from './apiWebSocket'
 import { apiMiddleware } from './apiMiddleware'
 import { API_URI, DEV, VERSION } from './const'
 import { frontEndApis } from './frontEndApis'

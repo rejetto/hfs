@@ -26,6 +26,11 @@ test('HFS WebSocket APIs retain session authorization, HTTP snapshots and SSE co
     await writeFile(join(cwd, 'plugins/lifecycle-probe/plugin.js'), `
 exports.apiRequired = 1
 exports.customRest = {
+    async delayed(_, ctx) {
+        await new Promise(resolve => setTimeout(resolve, 20))
+        ctx.append('Set-Cookie', 'probe=renewed; HttpOnly')
+        return require('stream').Readable.from([{ ready: true }])
+    },
     failure() {
         const stream = new (require('stream').Readable)({ objectMode: true, read() {} })
         setTimeout(() => stream.destroy(new Error('expected source failure')), 20)
@@ -126,6 +131,14 @@ exports.customRest = {
         const { list } = await response.json() as { list: { id: string, started: string | null }[] }
         return list.some(p => p.id === 'lifecycle-probe' && p.started)
     }, { timeout: 5000 }), output)
+    // exercise the server runtime's upgrade implementation after an asynchronous plugin handler
+    const delayed = new WebSocket(origin.replace('http:', 'ws:') + '/~/api/_delayed', {
+        origin, headers: { 'x-hfs-anti-csrf': '1' },
+    })
+    sockets.push(delayed)
+    const [[upgrade], [message]] = await Promise.all([once(delayed, 'upgrade'), once(delayed, 'message')])
+    assert(upgrade.headers['set-cookie']?.includes('probe=renewed; HttpOnly'))
+    assert.deepEqual(JSON.parse(String(message)), { ready: true })
     const failure = new WebSocket(origin.replace('http:', 'ws:') + '/~/api/_failure', {
         origin, headers: { 'x-hfs-anti-csrf': '1' },
     })
