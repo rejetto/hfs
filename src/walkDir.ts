@@ -45,7 +45,7 @@ export async function walkDir(path: string, { depth = 0, hidden = true, parallel
     useCache?: boolean,
     diskOnly?: boolean,
     rootStats?: Stats,
-}, cb: (e: DirStreamEntry, parentHasDescriptIon?: boolean) => Promisable<void | null | false>) {
+}, cb: (e: DirStreamEntry, parentHasDescriptIon: boolean | undefined, parentPath: string) => Promisable<void | null | false>) {
     let nextYield = useCache ? performance.now() + CACHED_WALK_SLICE_MS : 0
     let pendingYield: Promise<void> | undefined
     const rootCached = useCache && await getCachedDirectory(path)
@@ -169,7 +169,7 @@ export async function walkDir(path: string, { depth = 0, hidden = true, parallel
             if (last && closingQ.length) // pending entries
                 last.closingBranch = Promise.resolve(closingQ.shift()!)
             last = entry
-            const res = await cb(entry, cached ? cached.hasDescriptIon : undefined)
+            const res = await cb(entry, cached ? cached.hasDescriptIon : undefined, relativePath)
             if (res === null) return stopped = true
             if (res === false) return
             if (!depth || !entry.isDirectory()) return

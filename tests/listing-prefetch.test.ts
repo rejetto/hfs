@@ -27,6 +27,23 @@ const groups = ${JSON.stringify(groups)};
 const metrics = Object.fromEntries(groups.map(g => [g, { started: [], active: 0, max: 0, hooks: [], activeHooks: 0, maxHooks: 0 }]));
 global.listingProbe = { metrics, save };
 function save() { fs.writeFileSync(${JSON.stringify(join(cwd, 'metrics.json'))}, JSON.stringify(metrics)) }
+const realpath = fsp.realpath;
+const full = metrics.full;
+full.paths = [];
+full.activePaths = full.maxPaths = 0;
+fsp.realpath = async function(path, ...args) {
+    const name = basename(String(path));
+    if (basename(dirname(String(path))) !== 'full' || !name.startsWith('file'))
+        return realpath.call(this, path, ...args);
+    full.paths.push(name);
+    full.maxPaths = Math.max(full.maxPaths, ++full.activePaths);
+    try {
+        // finishing the first lookup late must not reorder the permission hooks or the response
+        if (full.paths.length === 1) await new Promise(resolve => setTimeout(resolve, 60));
+        return await realpath.call(this, path, ...args);
+    }
+    finally { full.activePaths-- }
+};
 fsp.stat = async function(path, ...args) {
     const m = metrics[basename(dirname(String(path)))];
     if (!m || !basename(String(path)).startsWith('file')) return stat.call(this, path, ...args);
@@ -45,6 +62,11 @@ exports.description = 'listing order probe';
 exports.version = 1;
 exports.apiRequired = 1;
 exports.init = api => {
+    const full = global.listingProbe.metrics.full;
+    full.checked = [];
+    api.events.on('checkVfsPermission', ({ node, perm }) => {
+        if (perm === 'can_see' && node.parent?.name === 'full') full.checked.push(node.name);
+    });
     api.events.on('dirEntry', ({ entry, listUri }, extra) => {
         if (listUri !== '/sync/') return;
         entry.icon = 'event';
@@ -75,7 +97,7 @@ exports.init = api => {
 `)
     await writeFile(join(cwd, 'config.yaml'), JSON.stringify({
         port: 0, https_port: -1, listen_interface: '127.0.0.1', open_browser_at_start: false,
-        log: '', error_log: '', enable_plugins: ['probe'],
+        log: '', error_log: '', enable_plugins: ['probe'], localhost_admin: false,
         vfs: { children: groups.map(name => ({ name, source: join(cwd, name), masks: { 'file-hidden.txt': { can_see: false } } })) },
     }))
     const child = spawn(process.execPath, ['--require', join(cwd, 'preload.cjs'), resolve(__dirname, '../dist/src/index.js'), '--cwd', cwd, '--no-central'], {
@@ -102,6 +124,7 @@ exports.init = api => {
         await delay(100) // outstanding reads may finish after a limited response
         const metrics = JSON.parse(await readFile(join(cwd, 'metrics.json'), 'utf8'))[group] as {
             started: string[], max: number, active: number, hooks: string[], maxHooks: number,
+            paths: string[], maxPaths: number, checked: string[],
         }
         const excluded = group === 'sync' ? ['file03.txt', 'file04.txt', 'file07.txt', 'file08.txt'] : []
         assert.deepEqual(metrics.hooks.filter(name => !excluded.includes(name)), list.map(x => x.n))
@@ -114,6 +137,11 @@ exports.init = api => {
         assert.equal(metrics.active, 0)
         assert.equal(list.length, group === 'full' ? 20 : group === 'sync' ? 16 : group === 'limited' ? 1 : 0)
         assert.ok(!metrics.started.includes('file-hidden.txt') && !metrics.started.includes('file-skip.bin'))
+        if (group === 'full') {
+            assert.ok(metrics.maxPaths > 1 && metrics.maxPaths < metrics.paths.length, JSON.stringify(metrics))
+            assert.deepEqual(metrics.checked, metrics.paths)
+            assert.deepEqual(metrics.paths.filter(n => /^file\d+\.txt$/.test(n)), list.map(x => x.n))
+        }
         if (process.platform !== 'win32') {
             if (group === 'full') {
                 assert.ok(metrics.max > 1 && metrics.max <= 4, JSON.stringify(metrics))

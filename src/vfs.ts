@@ -3,7 +3,7 @@
 import fs from 'fs/promises'
 import { basename, dirname, extname, join, resolve, sep, toNamespacedPath } from 'path'
 import {
-    CFG, type DirectoryCache, makeMatcher, setHidden, onlyTruthy, isValidFileName, throw_, VfsPerms, WhoVfs, debounceAsync, pathEncode,
+    CFG, type DirectoryCache, setHidden, onlyTruthy, isValidFileName, throw_, VfsPerms, WhoVfs, debounceAsync, pathEncode,
     isWhoObject, WHO_ANY_ACCOUNT, WHO_ADMIN, defaultPerms, PERM_KEYS, HTTP_SERVER_ERROR, try_, matches, Promisable,
     statWithTimeout, safeDecodeURIComponent, getUncHost, Who, enforceFinal, hasFinalSlash, normalizeFilenameForPlatform, pendingPromise, PendingPromise,
 } from './misc'
@@ -20,7 +20,7 @@ import { DESCRIPT_ION, DESCRIPT_ION_ALT, usingDescriptIon } from './comments'
 import { isFatalDirectoryWalkError, walkDir } from './walkDir'
 import { Readable } from 'node:stream'
 import { ctxAdminAccess } from './adminApis'
-import { canAccessUnfinishedUpload } from './uploadOwners'
+import { canAccessUnfinishedUpload, grantUploadOwnerDelete } from './uploadOwners'
 import { getDirectoryCacheState } from './directoryCache'
 import { ApiError } from './ApiError'
 
@@ -312,7 +312,7 @@ export async function getNodeByName(name: string, parent: VfsNodeWithPath, assum
 }
 
 function isCommentsFileName(name: string) {
-    return usingDescriptIon() && [DESCRIPT_ION, DESCRIPT_ION_ALT].some(isSameFilenameAs(name))
+    return name.length === DESCRIPT_ION.length && usingDescriptIon() && [DESCRIPT_ION, DESCRIPT_ION_ALT].some(isSameFilenameAs(name))
 }
 
 const smartUncFolderDetection = defineConfig(CFG.smart_unc_folder_detection, false)
@@ -471,8 +471,8 @@ export function statusCodeForMissingPerm(node: VfsNode, perm: keyof VfsPerms, ct
     return ret
 
     function getCode() {
-        if ((isRoot(node) || node.original) && perm === 'can_delete' // we currently don't allow deleting of vfs nodes from frontend
-        || !node.source && perm === 'can_upload') // Upload possible only if we know where to store. First check node.source because is supposedly faster.
+        if (perm === 'can_delete' && (isRoot(node) || node.original) // we currently don't allow deleting of vfs nodes from frontend
+        || perm === 'can_upload' && !node.source) // uploads need a storage location
             return HTTP_FORBIDDEN
         // calculate value of permission resolving references to other permissions, avoiding infinite loop
         let who: WhoVfs | undefined
@@ -493,9 +493,12 @@ export function statusCodeForMissingPerm(node: VfsNode, perm: keyof VfsPerms, ct
         } while (1)
         if (isWhoObject(who) || isWhoVfsPerms(who))
             throw Error(`permission type-guard: ${JSON.stringify(who)}`)
-        const first = checkListeners ? _.max(events.emit('checkVfsPermission', { who, node, perm, ctx })) : undefined
-        if (first !== undefined)
-            return first
+        // the built-in listener only handles deletion; plugins may override any permission
+        if (checkListeners && (perm === 'can_delete' || events.hasOtherListeners('checkVfsPermission', grantUploadOwnerDelete))) {
+            const first = _.max(events.emit('checkVfsPermission', { who, node, perm, ctx }))
+            if (first !== undefined)
+                return first
+        }
 
         return simpleWhoToError(who, ctx)
             ?? throw_(Error(`invalid permission: ${perm}=${try_(() => JSON.stringify(who))}`))
@@ -557,7 +560,9 @@ export async function* walkNode(parent: VfsNodeWithPath, {
         },
     })
 
-    async function emit(item: VfsNodeWithPath) {
+    type PendingFile = () => Promise<VfsNodeWithPath | undefined>
+
+    async function emit(item: VfsNodeWithPath | PendingFile) {
         if (stream.destroyed) return false
         if (!stream.push(item)) {
             readable ??= pendingPromise<void>()
@@ -603,29 +608,29 @@ export async function* walkNode(parent: VfsNodeWithPath, {
 
             const diskFolders = new Map<string, { node: VfsNodeWithPath, virtualPath: string }>()
             diskFolders.set('', { node: parent, virtualPath: '' })
+            // only negated path rules can still apply when the walk root inherited no masks
+            const hasMasks = parent.masks || hasNegatedPathMasks(parent)
             const applyPathMask = parentMaskApplier(parent, true, true)
             const applyRootNameMask = parentMaskApplier(parent, false, true)
             try {
                 await walkDir(source, { depth, ctx, hidden: Boolean(hiddenMode), parallelizeRecursion, useCache,
                     onDirectoryEnd: path => { diskFolders.delete(path) },
-                }, async (entry, parentHasDescriptIon) => {
+                }, async (entry, parentHasDescriptIon, parentPath) => {
                     if (stream.destroyed || ctx?.isAborted())
                         return null
-                    const {path} = entry // this path is not the original deprecated property: we are overwriting/reusing it
+                    const { path, name: physicalName } = entry // walkDir supplies a relative path
                     const isFolder = entry.isDirectory()
-                    if (!isFolder && isCommentsFileName(entry.name))
+                    if (!isFolder && (onlyFolders && !onlyFiles || isCommentsFileName(physicalName)))
                         return
-                    const parentPath = dirname(path) === '.' ? '' : dirname(path)
                     const evaluatedParent = diskFolders.get(parentPath)
                     if (!evaluatedParent) return false
-                    const physicalName = basename(path)
                     const virtualName = evaluatedParent.node.rename?.[physicalName] || physicalName
                     const virtualPath = evaluatedParent.virtualPath
                         ? evaluatedParent.virtualPath + '/' + virtualName
                         : virtualName
                     const name = prefixPath + virtualPath
-                    if (taken.has(normalizeFilename(name))
-                    || takenSources.has(normalizeFilename(prefixPath + path))) // taken by vfs node above
+                    if (taken.size && taken.has(normalizeFilename(name))
+                    || takenSources.size && takenSources.has(normalizeFilename(prefixPath + path))) // taken by vfs node above
                         return false // false just in case it's a folder
                     const matches = !filterName || await filterName(name)
                     if (!matches && !isFolder) return
@@ -638,27 +643,50 @@ export async function* walkNode(parent: VfsNodeWithPath, {
                         stats: entry.stats,
                         parentHasDescriptIon,
                     }, virtualName, evaluatedParent.node)
-                    const rootMaskProperties: VfsNode = { isFolder }
-                    const exceptions = applyPathMask(rootMaskProperties, virtualPath)
-                    for (const key of applyRootNameMask(rootMaskProperties, virtualName))
-                        exceptions.add(key)
-                    for (const key of exceptions)
-                        if (!(key in rootMaskProperties))
-                            rootMaskProperties[key] = parent[key]
-                    if (await cantSee(item, evaluatedParent.node, virtualName, rootMaskProperties, entry.hidden)) // can't see: don't produce and don't recur
+                    const scoped = hasMasks && applyParentMasks(item, evaluatedParent.node, virtualName, parent)
+                    inheritFromParent(item)
+                    if (parent.masks && !scoped) {
+                        const rootMaskProperties: VfsNode = { isFolder }
+                        const exceptions = applyPathMask(rootMaskProperties, virtualPath)
+                        for (const key of applyRootNameMask(rootMaskProperties, virtualName))
+                            exceptions.add(key)
+                        for (const key of exceptions)
+                            if (!(key in rootMaskProperties))
+                                rootMaskProperties[key] = parent[key]
+                        Object.assign(item, rootMaskProperties)
+                    }
+                    if (hiddenMode === DOWNLOAD_ONLY && entry.hidden)
+                        item.can_see = false
+                    if (!isFolder)
+                        return await queueFile(item, name) ? undefined : null
+                    if (!await visible(item))
                         return false
                     item.name = name
                     if (matches && canEmit(item, isFolder) && !await emit(item))
                         return null
-                    if (cantRecur(item))
-                        return false
-                    if (isFolder && path.split('/').length <= depth)
+                    if (path.split('/').length <= depth) {
+                        if (cantRecur(item)) return false
                         diskFolders.set(path, { node: item, virtualPath })
+                    }
                 })
             }
             catch(e) {
                 if (e instanceof ApiError || isFatalDirectoryWalkError(e)) throw e
                 console.debug('walkNode', source, String(e)) // ENOTDIR, or lacking permissions
+            }
+
+            function queueFile(item: VfsNodeWithPath, name: string) {
+                // even cached files need live checks because they may have become symlinks to private uploads
+                const access = ctx && canAccessUnfinishedUpload(item, ctx).catch(error => {
+                    stream.destroy(error)
+                    return false
+                })
+                // the stream bounds pending checks and preserves file order for permission hooks and output
+                return emit(async () => {
+                    if (!await visible(item, access)) return
+                    item.name = name
+                    if (canEmit(item, false)) return item
+                })
             }
         }
 
@@ -671,7 +699,9 @@ export async function* walkNode(parent: VfsNodeWithPath, {
                 const isFolder = nodeIsFolder(child)
                 const matches = !filterName || await filterName(name)
                 if (!matches && !isFolder) continue
-                if (await cantSee(item, parent, nodeName)) continue
+                applyParentMasks(item, parent, nodeName, parent)
+                inheritFromParent(item)
+                if (!await visible(item)) continue
                 if (item.source && !item.children?.length && !item.see_without_probing) {
                     const cached = useCache ? getDirectoryCacheState(item.source) : undefined
                     if (cached === false) continue // a watched parent will retry when an unavailable source appears
@@ -695,24 +725,19 @@ export async function* walkNode(parent: VfsNodeWithPath, {
         }
 
         // item will be changed, so be sure to pass a temp node
-        async function cantSee(item: VfsNodeWithPath, itemParent: VfsNodeWithPath, virtualName: string, pathPermissions?: VfsPerms, hidden = false) {
-            const scoped = applyParentMasks(item, itemParent, virtualName, parent)
-            inheritFromParent(item)
-            if (!scoped)
-                Object.assign(item, pathPermissions)
-            if (hiddenMode === DOWNLOAD_ONLY && hidden)
-                item.can_see = false
-            if (ctx && !await canAccessUnfinishedUpload(item, ctx)) return true
-            if (ctx && !hasPermission(item, 'can_see', ctx)) return true
+        async function visible(item: VfsNodeWithPath, access = ctx && canAccessUnfinishedUpload(item, ctx)) {
+            if (ctx && (!await access || !hasPermission(item, 'can_see', ctx))) return false
             item.isTemp = true
+            return true
         }
     }
 
     // must use a stream to be able to work with the callback-based mechanism of walkDir, but Readable is not typed so we wrap it with a generator
     try {
-        for await (const item of stream) {
+        for await (const entry of stream as AsyncIterable<VfsNodeWithPath | PendingFile>) {
             if (ctx?.isAborted()) return
-            yield item as VfsNodeWithPath
+            const item = typeof entry === 'function' ? await entry() : entry
+            if (item) yield item
         }
     }
     finally {
@@ -785,8 +810,8 @@ export function parentMaskApplier(parent: VfsNode, pathBased=false, trackExcepti
             if (!mask) return
         }
         return mask && {
-            matcher: makeMatcher(mask),
-            exceptionMatcher: trackExceptions && mask.startsWith('!') ? makeMatcher(mask.slice(1)) : undefined,
+            mask,
+            exception: trackExceptions && mask.startsWith('!') ? mask.slice(1) : undefined,
             mods,
             mustBeFolder,
             path: isPath && path ? path.relative : undefined,
@@ -796,13 +821,13 @@ export function parentMaskApplier(parent: VfsNode, pathBased=false, trackExcepti
         // depth traversal passes full relative paths, while node traversal still matches only basenames
         const exceptions = new Set<keyof VfsPerms>()
         let isFolder: boolean | undefined = undefined
-        for (const { matcher, exceptionMatcher, mods, mustBeFolder, path } of matchers) {
+        for (const { mask, exception, mods, mustBeFolder, path } of matchers) {
             if (mustBeFolder !== undefined) {
                 isFolder ??= nodeIsFolder(item)
                 if (mustBeFolder !== isFolder) continue
             }
-            if (!matcher(path ?? virtualName)) {
-                if (exceptionMatcher?.(path ?? virtualName))
+            if (!matches(path ?? virtualName, mask)) {
+                if (exception !== undefined && matches(path ?? virtualName, exception))
                     for (const key of PERM_KEYS)
                         if (mods[key] !== undefined && !(key in item))
                             exceptions.add(key)

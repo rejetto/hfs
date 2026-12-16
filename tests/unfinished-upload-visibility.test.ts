@@ -49,11 +49,26 @@ test('unfinished uploads are private to their owner and administrators', { timeo
         assert.equal(await readFile(join(share, temp), 'utf8'), 'private')
     })
 
-    await t.test('innocuous symlinks retain physical ownership', { skip: process.platform === 'win32' }, async () => {
-        await symlink(temp, join(share, 'innocent.txt'))
+    await t.test('innocuous symlinks retain physical ownership even after replacing a cached file', { skip: process.platform === 'win32' }, async () => {
+        const file = join(share, 'innocent.txt')
+        await writeFile(file, 'old')
+        await api('set_vfs', { uri: '/', props: { directory_cache: true } }, admin)
+        try {
+            await until(async () => {
+                const status = await api('get_directory_cache_status', {}, admin)
+                return status.entries && !status.updatingCount
+            })
+            await rm(file)
+            await symlink(temp, file)
+            // the manual snapshot still describes a regular three-byte file
+            const { list } = await api('get_file_list', {}, owner)
+            assert.equal(list.find((e: { n: string }) => e.n === 'innocent.txt')?.s, 3)
+            await assertPrivate('innocent.txt', other)
+            assert.equal(await (await send('/innocent.txt', owner)).text(), 'private')
+            assert.equal(await (await send('/innocent.txt', admin)).text(), 'private')
+        }
+        finally { await api('set_vfs', { uri: '/', props: { directory_cache: false } }, admin) }
         await assertPrivate('innocent.txt', other)
-        assert.equal(await (await send('/innocent.txt', owner)).text(), 'private')
-        assert.equal(await (await send('/innocent.txt', admin)).text(), 'private')
     })
 
     await t.test('completed names using the temporary prefix remain public without a delete grant', async () => {

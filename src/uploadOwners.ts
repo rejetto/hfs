@@ -51,7 +51,7 @@ export function grantUploadOwnerDelete({ node, perm, ctx }: { node: VfsNode, per
     if (perm !== 'can_delete' || !node.source)
         return
     const { vfsPath } = node
-    if (!vfsPath || !ownUploadDeleteHours.get() || !uploadOwners.isOpen())
+    if (!vfsPath || !ownUploadDeleteHours.get() || !uploadOwners.isOpen() || !uploadOwners.size())
         return
     const owner = uploadOwners.getSync(cleanVfsPath(vfsPath))
     if (!owner)
@@ -85,22 +85,22 @@ export function registerActiveUpload(stats: Pick<Stats, 'dev' | 'ino'>, ctx: Koa
 }
 
 export async function canAccessUnfinishedUpload(node: VfsNode, ctx: Koa.Context) {
-    if (!node.source)
+    if (!node.source || ctxAdminAccess(ctx))
         return true
-    // inode identity is only needed while an upload is active; ordinary listings prefetch their own stats
-    if (activeUploadOwners.size) {
-        let stats = await nodeStats(node)
-        if (stats?.isDirectory())
-            return true
+    // reuse known directory metadata without forcing ordinary files to stat before listing prefetch
+    let stats = node.stats || activeUploadOwners.size ? await nodeStats(node) : undefined
+    if (stats?.isDirectory())
+        return true
+    if (activeUploadOwners.size && stats) {
         // Windows native directory entries omit inode identity used by active uploads
-        if (stats && (stats.dev === undefined || stats.ino === undefined))
+        if (stats.dev === undefined || stats.ino === undefined)
             stats = await stat(node.source).catch(() => undefined)
         const activeOwner = stats && activeUploadOwners.get(`${stats.dev}:${stats.ino}`)
         if (activeOwner)
-            return Boolean(ctxAdminAccess(ctx) || matchesOwner(activeOwner, ctx))
+            return matchesOwner(activeOwner, ctx)
     }
     const source = await uploadSource(node.source)
-    if (!basename(source).startsWith(UPLOAD_TEMP_PREFIX) || ctxAdminAccess(ctx) || (await nodeStats(node))?.isDirectory())
+    if (!basename(source).startsWith(UPLOAD_TEMP_PREFIX) || (await nodeStats(node))?.isDirectory())
         return true
     if ((await getUploadMeta(node.source))?.completed === true)
         return true
