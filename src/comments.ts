@@ -20,18 +20,22 @@ export function usingDescriptIon() {
     return commentsStorage.compiled()
 }
 
+export function usingCommentAttributes() {
+    return Boolean(commentsStorage.get())
+}
+
 const COMMENT_ATTR = 'comment'
 
-export async function getCommentFor(path?: string, parentHasDescriptIon = true) {
+export async function getCommentFor(path?: string, parentHasDescriptIon = true, target?: string): Promise<string | undefined> {
     if (!path) return
-    const fromAttr = commentsStorage.get() ? await loadFileAttr(path, COMMENT_ATTR) : undefined
+    const fromAttr = usingCommentAttributes() ? await loadFileAttr(path, COMMENT_ATTR, target) : undefined
     if (fromAttr || !parentHasDescriptIon || !usingDescriptIon())
         return fromAttr || undefined
     return readDescriptIon(dirname(path)).then(x => x.get(basename(path)) || undefined, () => undefined)
 }
 
 export async function setCommentFor(path: string, comment: string) {
-    if (commentsStorage.get())
+    if (usingCommentAttributes())
         return prep(storeFileAttr(path, COMMENT_ATTR, comment || undefined)).then(v => {
             if (v)
                 void setCommentDescriptIon(path, '').catch(() => {})
@@ -122,9 +126,19 @@ async function filePathHelper(folder: string) {
 
 const MULTILINE_SUFFIX = Buffer.from([4, 0xC2])
 const pathCache = expiringCache<Promise<string>>(2_000)
+const pendingReads = new Map<string, Promise<Map<string, string>>>()
 // this can be called many times when listing a folder, and we want to also not check too often as it can be expensive, especially on a networked drive
 async function readDescriptIon(path: string) {
-    return parseFile(await pathCache.try(path, filePathHelper), raw => {
+    const file = await pathCache.try(path, filePathHelper)
+    // concurrent attribute misses can reach the same file before parseFile has cached its first stat
+    const pending = pendingReads.get(file)
+    if (pending) return pending
+    const read = parseFile(file, parse, 2000).then(x => x.content)
+    pendingReads.set(file, read)
+    try { return await read }
+    finally { pendingReads.delete(file) }
+
+    function parse(raw: Buffer) {
         // for simplicity, we "remove" the sequence MULTILINE_SUFFIX before iconv.decode messes it up
         for (let i=0; i<raw.length; i++)
             if (raw[i] === MULTILINE_SUFFIX[0] && raw[i+1] === MULTILINE_SUFFIX[1] && [undefined,13,10].includes(raw[i+2]))
@@ -140,7 +154,7 @@ async function readDescriptIon(path: string) {
         }))
         ret.delete('')
         return ret
-    }, 2000).then(x => x.content)
+    }
 }
 
 descriptIonEncoding.sub(() => { // invalidate cache at encoding change

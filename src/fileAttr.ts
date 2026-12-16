@@ -55,8 +55,9 @@ export async function renameWithFileAttr(from: string, to: string, k: string, va
     }
 }
 
-export async function loadFileAttr(path: string, k: string) {
-    const value = await nativeFileAttr?.get(path, FILE_ATTR_PREFIX + k).catch(() => null)
+export async function loadFileAttr(path: string, k: string, target?: string) {
+    // only native attributes follow the target, the fallback database is keyed by the original path
+    const value = await nativeFileAttr?.get(path, FILE_ATTR_PREFIX + k, target).catch(() => null)
     if (value == null)
         return fileAttrDb.isOpen() ? await fileAttrDb.get(fileAttrKey(path, k)).catch(console.error) ?? undefined : undefined
     // older HFS versions cleared an attribute by writing zero bytes, overriding any stale database value

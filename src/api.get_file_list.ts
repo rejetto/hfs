@@ -2,15 +2,15 @@
 
 import {
     applyParentToChild, getNodeName, getDefaultFile, hasPermission, masksCouldGivePermission, nodeIsFolder, nodeStats,
-    statusCodeForMissingPerm, urlToNode, VfsNode, VfsNodeWithPath, walkNode
+    statusCodeForMissingPerm, urlToNode, VfsNode, VfsNodeWithPath, WalkFileOptions, walkNode
 } from './vfs'
 import { ApiError, ApiHandler } from './apiMiddleware'
 import { mapPlugins } from './plugins'
 import { apiAssertTypes, asyncGeneratorToArray, callAsPromise, textFinder, WHO_NO_ONE } from './misc'
 import { pattern2filter } from './searchPattern'
-import { HTTP_METHOD_NOT_ALLOWED, HTTP_NOT_FOUND } from './const'
+import { HTTP_METHOD_NOT_ALLOWED, HTTP_NOT_FOUND, IS_WINDOWS } from './const'
 import Koa from 'koa'
-import { getCommentFor, areCommentsEnabled } from './comments'
+import { getCommentFor, areCommentsEnabled, usingCommentAttributes } from './comments'
 import { basename } from 'path'
 import { updateConnectionForCtx } from './connections'
 import { ctxAdminAccess } from './adminApis'
@@ -89,8 +89,12 @@ export const get_file_list: ApiHandler = async ({ uri='/', offset, limit, c, onl
     limit = Number(limit)
     const { filterName, filterComment, filterStats, fileMask, depth } = paramsToFilter(rest)
     const pluginSearch = await preparePluginSearch(rest, ctx)
+    const prefetchComments = usingCommentAttributes()
+    const attributePaths: WalkFileOptions['attributePaths'] = prefetchComments && !IS_WINDOWS ? new WeakMap() : undefined
     const walker = walkNode(node, {
         ctx: admin ? undefined : ctx, onlyFolders, onlyFiles, depth: pluginSearch.active ? Infinity : depth, useCache: cache !== 'no',
+        // post-walk filters can discard most entries before their stats are needed
+        prefetchStats: !fileMask && !filterComment, attributePaths,
         filterName: filterName ? name => filterName(basename(name) || name) : undefined,
     })
     const onDirEntryHandlers = mapPlugins((plug, id) => plug.onDirEntry && { id, cb: plug.onDirEntry })
@@ -135,7 +139,7 @@ export const get_file_list: ApiHandler = async ({ uri='/', offset, limit, c, onl
     }
 
     async function* produceEntries() {
-        const pending: VfsNodeWithPath[] = []
+        const pending: ReturnType<typeof prefetch>[] = []
         let done = false
         try {
             while (!done || pending.length) {
@@ -149,16 +153,15 @@ export const get_file_list: ApiHandler = async ({ uri='/', offset, limit, c, onl
                     const sub = next.value
                     let name = getNodeName(sub)
                     name = basename(name) || name // on Windows, basename('C:') === ''
-                    if (fileMask && !nodeIsFolder(sub) && !await fileMask(name)
-                    || filterComment && !await filterComment(await getCommentFor(sub.source, sub.parentHasDescriptIon) || ''))
+                    if (fileMask && !nodeIsFolder(sub) && !await fileMask(name))
                         continue
-                    if (!sub.see_without_probing && !sub.stats)
-                        void nodeStats(sub)
-                    pending.push(sub)
+                    pending.push(prefetch(sub))
                 }
                 if (!pending.length || ctx.isAborted()) break
-                const sub = pending.shift()!
-                const entry = await nodeToDirEntry(ctx, sub)
+                const { sub, comment, matches } = pending.shift()!
+                if (matches && !await matches)
+                    continue
+                const entry = await nodeToDirEntry(ctx, sub, comment)
                 if (!entry)
                     continue
                 const cbParams = { entry, ctx, listUri: uri, node: sub }
@@ -190,13 +193,38 @@ export const get_file_list: ApiHandler = async ({ uri='/', offset, limit, c, onl
             props.searchIncomplete = [...pluginSearch.incomplete]
             await walker.return()
         }
+
+        function prefetch(sub: VfsNodeWithPath) {
+            if (!filterComment) {
+                prefetchStats(sub)
+                if (!prefetchComments || sub.see_without_probing || sub.comment != null)
+                    return { sub }
+            }
+            const checked = attributePaths?.get(sub)
+            const target = checked && checked.source === sub.source ? checked.target : undefined
+            const comment = getCommentFor(sub.source, sub.parentHasDescriptIon, target)
+            // start stats as soon as a comment matches, even if earlier entries are still pending
+            const matches = filterComment ? comment.then(async value => {
+                const match = await filterComment(value || '')
+                if (match)
+                    prefetchStats(sub)
+                return match
+            }) : undefined
+            void (matches ?? comment).catch(() => {}) // the consumer may stop before awaiting this entry
+            return { sub, comment, matches }
+        }
+
+        function prefetchStats(sub: VfsNodeWithPath) {
+            if (!sub.see_without_probing && !sub.stats)
+                void nodeStats(sub)
+        }
     }
 
     function getNodeIcon(node: VfsNode) {
         return node.icon?.includes('.') || node.icon // send just true when the icon is specific and must be retrieved by the frontend with ?get=icon, otherwise is a SYS_ICONS
     }
 
-    async function nodeToDirEntry(ctx: Koa.Context, node: VfsNodeWithPath): Promise<DirEntry | null> {
+    async function nodeToDirEntry(ctx: Koa.Context, node: VfsNodeWithPath, prefetchedComment?: Promise<string | undefined>): Promise<DirEntry | null> {
         const { source, url } = node
         const name = getNodeName(node)
         const isFolder = nodeIsFolder(node)
@@ -205,7 +233,7 @@ export const get_file_list: ApiHandler = async ({ uri='/', offset, limit, c, onl
                 ? [undefined, node.comment, undefined] as const
                 : await Promise.all([
                     getDefaultFile(node, ctx).then(x => x ? true : undefined),
-                    node.comment ?? getCommentFor(source, node.parentHasDescriptIon),
+                    node.comment ?? prefetchedComment ?? getCommentFor(source, node.parentHasDescriptIon),
                     nodeStats(node).catch(e => {
                         if (!isFolder || !node.children?.length) // folders with virtual children, keep them
                             throw e

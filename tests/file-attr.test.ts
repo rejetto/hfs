@@ -30,6 +30,7 @@ test('native metadata preserves empty attributes and follows the shared file', a
         assert.deepEqual(await nativeFileAttr.get(alias, key), Buffer.alloc(0))
         await nativeFileAttr.set(alias, key, '"comment"')
         assert.equal(String(await nativeFileAttr.get(file, key)), '"comment"')
+        assert.equal(String(await nativeFileAttr.get(alias, key, file)), '"comment"')
     }
 })
 
@@ -49,6 +50,7 @@ test('metadata reads use the fallback database when native attributes are unavai
         })
         assert.equal(await exports.loadFileAttr('upload.html', 'uploader'), meta)
         assert.equal(await exports.loadFileAttr('upload.html', 'comment'), 'comment')
+        assert.equal(await exports.loadFileAttr('upload.html', 'comment', 'target.html'), 'comment')
         assert.equal(await exports.loadFileAttr('local.html', 'uploader'), undefined)
         meta.approved = true
         assert.equal((await exports.loadFileAttr('upload.html', 'uploader')).approved, true)

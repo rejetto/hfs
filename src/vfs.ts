@@ -518,7 +518,12 @@ function isWhoVfsPerms(who: WhoVfs | undefined): who is keyof VfsPerms {
     return typeof who === 'string' && (PERM_KEYS as readonly string[]).includes(who)
 }
 
-interface WalkNodeOptions {
+export interface WalkFileOptions {
+    prefetchStats?: boolean
+    attributePaths?: WeakMap<VfsNode, { source: string, target: string }>
+}
+
+interface WalkNodeOptions extends WalkFileOptions {
     ctx?: Koa.Context,
     depth?: number,
     prefixPath?: string,
@@ -530,17 +535,9 @@ interface WalkNodeOptions {
     filterName?: (name: string) => Promisable<boolean>,
 }
 // it's the responsibility of the caller to verify you have list permission on parent, as callers have different needs.
-export async function* walkNode(parent: VfsNodeWithPath, {
-    ctx,
-    depth = Infinity,
-    prefixPath = '',
-    requiredPerm,
-    onlyFolders = false,
-    onlyFiles = false,
-    parallelizeRecursion = true,
-    useCache = false,
-    filterName,
-}: WalkNodeOptions = {}) {
+export async function* walkNode(parent: VfsNodeWithPath, options: WalkNodeOptions = {}) {
+    const { ctx, depth = Infinity, prefixPath = '', requiredPerm, onlyFolders = false, onlyFiles = false,
+        parallelizeRecursion = true, useCache = false, filterName } = options
     const hiddenMode = showHiddenFiles.compiled() // keep disk filtering and visibility consistent if the config changes during the scan
     let started = false
     let readable: PendingPromise<void> | undefined
@@ -590,7 +587,7 @@ export async function* walkNode(parent: VfsNodeWithPath, {
         await Promise.all([produceDisk(), ...Array.from({ length: probes }, produceChildren)])
         for (const [item, name] of visitLater) {
             if (stream.destroyed || ctx?.isAborted()) break
-            for await (const x of walkNode(item, { depth: depth - 1, prefixPath: name + '/', ctx, requiredPerm, onlyFolders, onlyFiles, parallelizeRecursion, useCache, filterName })) {
+            for await (const x of walkNode(item, { ...options, depth: depth - 1, prefixPath: name + '/' })) {
                 if (ctx?.isAborted()) return stream.push(null)
                 if (!await emit(x)) return
             }
@@ -677,7 +674,7 @@ export async function* walkNode(parent: VfsNodeWithPath, {
 
             function queueFile(item: VfsNodeWithPath, name: string) {
                 // even cached files need live checks because they may have become symlinks to private uploads
-                const access = ctx && canAccessUnfinishedUpload(item, ctx).catch(error => {
+                const access = ctx && canAccessUnfinishedUpload(item, ctx, options).catch(error => {
                     stream.destroy(error)
                     return false
                 })

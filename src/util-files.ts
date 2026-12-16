@@ -1,6 +1,6 @@
 // This file is part of HFS - Copyright 2021-2023, Massimo Melina <a@rejetto.com> - License https://www.gnu.org/licenses/gpl-3.0.txt
 
-import { access, chmod, mkdir, readFile, stat } from 'fs/promises'
+import { access, chmod, lstat, mkdir, readFile, stat } from 'fs/promises'
 import { CFG, Promisable, try_, wait, isWindowsDrive, haveTimeout } from './cross'
 import { defineConfig } from './config'
 import { createWriteStream, mkdirSync, watch, ftruncate, Stats } from 'fs'
@@ -19,10 +19,10 @@ const fileTimeout = defineConfig(CFG.file_timeout, 3, x => x * 1000)
 const disableStatWorkers = Number(process.env.UV_THREADPOOL_SIZE) >= 10
 
 // some paths (mostly offline networked ones) can take 20+ seconds to fail
-export async function statWithTimeout(path: string) {
+export async function statWithTimeout(path: string, mode: 'stat' | 'lstat' = 'stat') {
     // with just 4 requests we saturate the default UV_THREADPOOL_SIZE, blocking even local fs operations, so we move all UNC requests to worker threads
     const workerKey = !disableStatWorkers && IS_WINDOWS && getUncHost(path) // pool requests by server name
-    const op = workerKey ? getStatWorker(workerKey)(path) : stat(path)
+    const op = mode === 'lstat' ? lstat(path) : workerKey ? getStatWorker(workerKey)(path) : stat(path)
     try {
         return await haveTimeout(fileTimeout.compiled(), op)
     }

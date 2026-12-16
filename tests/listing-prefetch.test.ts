@@ -2,14 +2,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, readFile, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
 test('listing prefetch preserves order, serial plugin hooks, filters and early limits', { timeout: 30000 }, async t => {
-    const cwd = await mkdtemp(join(tmpdir(), 'hfs-listing-prefetch-'))
-    const groups = ['full', 'limited', 'filtered', 'sync']
+    const cwd = await realpath(await mkdtemp(join(tmpdir(), 'hfs-listing-prefetch-')))
+    const groups = ['full', 'limited', 'filtered', 'sync', 'ordinary', 'comments']
     for (const group of groups) {
         await mkdir(join(cwd, group))
         for (let i = 0; i < 20; i++)
@@ -24,10 +24,19 @@ const fsp = require('node:fs/promises');
 const { basename, dirname } = require('node:path');
 const stat = fsp.stat;
 const groups = ${JSON.stringify(groups)};
-const metrics = Object.fromEntries(groups.map(g => [g, { started: [], active: 0, max: 0, hooks: [], activeHooks: 0, maxHooks: 0 }]));
+const metrics = Object.fromEntries(groups.map(g => [g, {
+    started: [], active: 0, max: 0, hooks: [], activeHooks: 0, maxHooks: 0,
+    comments: [], activeComments: 0, maxComments: 0, lstats: [], targets: [],
+}]));
 global.listingProbe = { metrics, save };
 function save() { fs.writeFileSync(${JSON.stringify(join(cwd, 'metrics.json'))}, JSON.stringify(metrics)) }
 const realpath = fsp.realpath;
+const lstat = fsp.lstat;
+fsp.lstat = function(path, ...args) {
+    const m = metrics[basename(dirname(String(path)))];
+    if (m && basename(String(path)).startsWith('file')) m.lstats.push(basename(String(path)));
+    return lstat.call(this, path, ...args);
+};
 const full = metrics.full;
 full.paths = [];
 full.activePaths = full.maxPaths = 0;
@@ -62,6 +71,21 @@ exports.description = 'listing order probe';
 exports.version = 1;
 exports.apiRequired = 1;
 exports.init = api => {
+    const { basename, dirname } = require('node:path');
+    // stagger native reads independently of the filesystem's support for extended attributes
+    api.require('./nativeFileAttr').nativeFileAttr = { async get(path, key, target) {
+        const { metrics, save } = global.listingProbe;
+        const m = metrics[basename(dirname(path))];
+        if (!m || key !== 'user.hfs.comment') return null;
+        const name = basename(path);
+        m.comments.push(name);
+        m.targets.push(target);
+        m.maxComments = Math.max(m.maxComments, ++m.activeComments);
+        await new Promise(resolve => setTimeout(resolve, m.comments.length === 1 ? 60 : 10));
+        m.activeComments--;
+        save();
+        return Buffer.from(JSON.stringify('note ' + name));
+    } };
     const full = global.listingProbe.metrics.full;
     full.checked = [];
     api.events.on('checkVfsPermission', ({ node, perm }) => {
@@ -75,7 +99,6 @@ exports.init = api => {
     });
     require('node:fs').writeFileSync('probe-ready', '');
     return { onDirEntry({ entry, node }) {
-        const { basename, dirname } = require('node:path');
         const { metrics, save } = global.listingProbe;
         const group = basename(dirname(node.source));
         const m = metrics[group];
@@ -97,7 +120,7 @@ exports.init = api => {
 `)
     await writeFile(join(cwd, 'config.yaml'), JSON.stringify({
         port: 0, https_port: -1, listen_interface: '127.0.0.1', open_browser_at_start: false,
-        log: '', error_log: '', enable_plugins: ['probe'], localhost_admin: false,
+        log: '', error_log: '', enable_plugins: ['probe'], localhost_admin: false, comments_storage: 'attr+ion',
         vfs: { children: groups.map(name => ({ name, source: join(cwd, name), masks: { 'file-hidden.txt': { can_see: false } } })) },
     }))
     const child = spawn(process.execPath, ['--require', join(cwd, 'preload.cjs'), resolve(__dirname, '../dist/src/index.js'), '--cwd', cwd, '--no-central'], {
@@ -117,6 +140,11 @@ exports.init = api => {
     assert.ok(base && ready, output)
     for (const group of groups) {
         const params = new URLSearchParams({ uri: `/${group}/`, fileMask: group === 'filtered' ? '*.absent' : '*.txt' })
+        if (group === 'ordinary') {
+            params.delete('fileMask')
+            params.set('search', '*.txt')
+        }
+        if (group === 'comments') params.set('searchComment', 'note file0')
         if (group === 'limited') params.set('limit', '1')
         const response = await fetch(base + '/~/api/get_file_list?' + params)
         assert.equal(response.status, 200, output)
@@ -125,6 +153,7 @@ exports.init = api => {
         const metrics = JSON.parse(await readFile(join(cwd, 'metrics.json'), 'utf8'))[group] as {
             started: string[], max: number, active: number, hooks: string[], maxHooks: number,
             paths: string[], maxPaths: number, checked: string[],
+            comments: string[], activeComments: number, maxComments: number, lstats: string[], targets: string[],
         }
         const excluded = group === 'sync' ? ['file03.txt', 'file04.txt', 'file07.txt', 'file08.txt'] : []
         assert.deepEqual(metrics.hooks.filter(name => !excluded.includes(name)), list.map(x => x.n))
@@ -135,7 +164,17 @@ exports.init = api => {
         }
         assert.ok(metrics.maxHooks <= 1)
         assert.equal(metrics.active, 0)
-        assert.equal(list.length, group === 'full' ? 20 : group === 'sync' ? 16 : group === 'limited' ? 1 : 0)
+        assert.equal(metrics.activeComments, 0)
+        const expected: Record<string, number> = { sync: 16, limited: 1, filtered: 0, comments: 10 }
+        assert.equal(list.length, expected[group] ?? 20)
+        if (group !== 'sync')
+            assert.ok(list.every(entry => entry.comment === 'note ' + entry.n))
+        if (group === 'comments')
+            assert.deepEqual(list.map(x => x.n), metrics.comments.filter(name => name.startsWith('file0')))
+        assert.ok(!metrics.comments.includes('file-hidden.txt') && !metrics.comments.includes('file-skip.bin'))
+        assert.equal(metrics.comments.length, group === 'limited' ? 4 : group === 'filtered' ? 0 : 20)
+        if (metrics.comments.length)
+            assert.ok(metrics.maxComments > 1 && metrics.maxComments <= 4, JSON.stringify(metrics))
         assert.ok(!metrics.started.includes('file-hidden.txt') && !metrics.started.includes('file-skip.bin'))
         if (group === 'full') {
             assert.ok(metrics.maxPaths > 1 && metrics.maxPaths < metrics.paths.length, JSON.stringify(metrics))
@@ -143,9 +182,19 @@ exports.init = api => {
             assert.deepEqual(metrics.paths.filter(n => /^file\d+\.txt$/.test(n)), list.map(x => x.n))
         }
         if (process.platform !== 'win32') {
-            if (group === 'full') {
+            assert.deepEqual(metrics.targets, metrics.comments.map(name => join(cwd, group, name)))
+            if (group === 'ordinary') {
+                assert.deepEqual(metrics.lstats.filter(name => name !== 'file-hidden.txt'), list.map(x => x.n))
+                assert.equal(metrics.started.length, 0)
+                continue
+            }
+            if (group === 'comments' || group === 'full') {
                 assert.ok(metrics.max > 1 && metrics.max <= 4, JSON.stringify(metrics))
-                assert.deepEqual(metrics.started, list.map(x => x.n))
+                // a later match can start its stat first when its comment arrives earlier
+                if (group === 'comments')
+                    assert.deepEqual(metrics.started.sort(), list.map(x => x.n).sort())
+                else
+                    assert.deepEqual(metrics.started, list.map(x => x.n))
             }
             else assert.equal(metrics.started.length, group === 'sync' ? 20 : group === 'limited' ? 4 : 0)
         }

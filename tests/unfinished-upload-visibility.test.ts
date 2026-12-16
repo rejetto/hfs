@@ -60,14 +60,23 @@ test('unfinished uploads are private to their owner and administrators', { timeo
             })
             await rm(file)
             await symlink(temp, file)
+            await api('set_config', { values: { comments_storage: 'attr+ion' } }, admin)
+            await api('comment', { uri: '/innocent.txt', comment: 'owner note' }, owner)
             // the manual snapshot still describes a regular three-byte file
             const { list } = await api('get_file_list', {}, owner)
-            assert.equal(list.find((e: { n: string }) => e.n === 'innocent.txt')?.s, 3)
+            const entry = list.find((e: { n: string }) => e.n === 'innocent.txt')
+            assert.equal(entry?.s, 3)
+            assert.equal(entry.comment, 'owner note')
+            for (const cache of [undefined, 'no'])
+                assert.deepEqual((await api('get_file_list', { searchComment: 'owner note', cache }, other)).list, [])
             await assertPrivate('innocent.txt', other)
             assert.equal(await (await send('/innocent.txt', owner)).text(), 'private')
             assert.equal(await (await send('/innocent.txt', admin)).text(), 'private')
         }
-        finally { await api('set_vfs', { uri: '/', props: { directory_cache: false } }, admin) }
+        finally {
+            await api('set_config', { values: { comments_storage: '' } }, admin)
+            await api('set_vfs', { uri: '/', props: { directory_cache: false } }, admin)
+        }
         await assertPrivate('innocent.txt', other)
     })
 

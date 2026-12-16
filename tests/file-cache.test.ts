@@ -72,7 +72,11 @@ test('file cache: repeated missing files recover after 100 ms, and attributes sk
     attribute = undefined
     assert.equal(await getCommentFor(file, false), undefined)
     assert.equal(checks, beforeAttribute)
-    assert.equal(await getCommentFor(file), 'fallback comment')
+    // a full listing buffer can fall back to the same descript.ion before the first read finishes
+    const results = await Promise.all(['file.txt', 'b', 'c', 'd'].map(name =>
+        getCommentFor(join(dir, name), true, join(dir, 'target.txt'))))
+    assert.deepEqual(results, ['fallback comment', undefined, undefined, undefined])
+    assert.equal(checks, beforeAttribute + 1)
     attribute = ''
     assert.equal(await getCommentFor(file), 'fallback comment')
     mode = ''

@@ -1,16 +1,16 @@
 import { KvStorage } from '@rejetto/kvstorage'
 import Koa from 'koa'
 import { randomUUID } from 'node:crypto'
-import { pathDecodeSegments, pathEncode, CFG, HOUR, MINUTE } from './misc'
+import { pathDecodeSegments, pathEncode, CFG, HOUR, MINUTE, statWithTimeout } from './misc'
 import { onProcessExit } from './first'
 import { defineConfig } from './config'
 import { getCurrentUsername } from './auth'
 import events from './events'
-import { isSameFilePath, nodeStats, normalizeFilename, urlToNode, VfsNode } from './vfs'
+import { isSameFilePath, nodeStats, normalizeFilename, urlToNode, VfsNode, WalkFileOptions } from './vfs'
 import { basename, resolve } from 'path'
 import { realpath, stat } from 'fs/promises'
 import { realpathSync, Stats } from 'fs'
-import { UPLOAD_TEMP_PREFIX } from './const'
+import { IS_WINDOWS, UPLOAD_TEMP_PREFIX } from './const'
 import { ctxAdminAccess } from './adminApis'
 import { getUploadMeta } from './upload'
 
@@ -84,7 +84,7 @@ export function registerActiveUpload(stats: Pick<Stats, 'dev' | 'ino'>, ctx: Koa
     }
 }
 
-export async function canAccessUnfinishedUpload(node: VfsNode, ctx: Koa.Context) {
+export async function canAccessUnfinishedUpload(node: VfsNode, ctx: Koa.Context, options?: WalkFileOptions) {
     if (!node.source || ctxAdminAccess(ctx))
         return true
     // reuse known directory metadata without forcing ordinary files to stat before listing prefetch
@@ -99,7 +99,7 @@ export async function canAccessUnfinishedUpload(node: VfsNode, ctx: Koa.Context)
         if (activeOwner)
             return matchesOwner(activeOwner, ctx)
     }
-    const source = await uploadSource(node.source)
+    const source = await uploadSource(node.source, node, options)
     if (!basename(source).startsWith(UPLOAD_TEMP_PREFIX) || (await nodeStats(node))?.isDirectory())
         return true
     if ((await getUploadMeta(node.source))?.completed === true)
@@ -125,8 +125,22 @@ export async function canAccessUnfinishedUpload(node: VfsNode, ctx: Koa.Context)
     return false
 }
 
-async function uploadSource(source: string) {
-    return normalizeFilename(await realpath(source).catch(() => resolve(source)))
+async function uploadSource(source: string, node?: VfsNode, options?: WalkFileOptions) {
+    let target: string | undefined
+    // for ordinary Unix files a live lstat verifies the last component and supplies the missing listing stats
+    if (options?.prefetchStats && !IS_WINDOWS && node && !node.stats && !node.see_without_probing
+    && !activeUploadOwners.size && !normalizeFilename(basename(source)).startsWith(UPLOAD_TEMP_PREFIX)) {
+        const stats = await statWithTimeout(source, 'lstat').catch(() => undefined)
+        if (stats?.isFile()) {
+            node.stats = stats
+            target = source
+        }
+    }
+    target ??= await realpath(source).catch(() => undefined)
+    // native attributes need the actual spelling, even when ownership comparisons ignore case
+    if (node && target)
+        options?.attributePaths?.set(node, { source, target })
+    return normalizeFilename(target ?? resolve(source))
 }
 
 export function isUnfinishedUploadOwner(node: VfsNode, ctx: Koa.Context) {
