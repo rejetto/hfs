@@ -1,36 +1,36 @@
-Corresponding source for HFS 3.5.0-beta3
+Corresponding source for HFS 3.5.0-beta4
 =====================================
 
 HFS source for this release:
-https://github.com/rejetto/hfs/tree/v3.5.0-beta3
+https://github.com/rejetto/hfs/tree/v3.5.0-beta4
 
 Exact JavaScript dependency source archives:
 @aws-sdk/client-route-53@3.1188.0: https://registry.npmjs.org/@aws-sdk/client-route-53/-/client-route-53-3.1188.0.tgz
-@aws-sdk/client-route-53@3.1190.0: https://registry.npmjs.org/@aws-sdk/client-route-53/-/client-route-53-3.1190.0.tgz
+@aws-sdk/client-route-53@3.1197.0: https://registry.npmjs.org/@aws-sdk/client-route-53/-/client-route-53-3.1197.0.tgz
 @aws-sdk/core@3.981.4: https://registry.npmjs.org/@aws-sdk/core/-/core-3.981.4.tgz
-@aws-sdk/core@3.982.0: https://registry.npmjs.org/@aws-sdk/core/-/core-3.982.0.tgz
+@aws-sdk/core@3.982.2: https://registry.npmjs.org/@aws-sdk/core/-/core-3.982.2.tgz
 @aws-sdk/credential-provider-env@3.972.88: https://registry.npmjs.org/@aws-sdk/credential-provider-env/-/credential-provider-env-3.972.88.tgz
-@aws-sdk/credential-provider-env@3.972.89: https://registry.npmjs.org/@aws-sdk/credential-provider-env/-/credential-provider-env-3.972.89.tgz
+@aws-sdk/credential-provider-env@3.972.91: https://registry.npmjs.org/@aws-sdk/credential-provider-env/-/credential-provider-env-3.972.91.tgz
 @aws-sdk/credential-provider-http@3.972.91: https://registry.npmjs.org/@aws-sdk/credential-provider-http/-/credential-provider-http-3.972.91.tgz
-@aws-sdk/credential-provider-http@3.973.0: https://registry.npmjs.org/@aws-sdk/credential-provider-http/-/credential-provider-http-3.973.0.tgz
+@aws-sdk/credential-provider-http@3.973.2: https://registry.npmjs.org/@aws-sdk/credential-provider-http/-/credential-provider-http-3.973.2.tgz
 @aws-sdk/credential-provider-ini@3.973.35: https://registry.npmjs.org/@aws-sdk/credential-provider-ini/-/credential-provider-ini-3.973.35.tgz
-@aws-sdk/credential-provider-ini@3.974.0: https://registry.npmjs.org/@aws-sdk/credential-provider-ini/-/credential-provider-ini-3.974.0.tgz
+@aws-sdk/credential-provider-ini@3.974.2: https://registry.npmjs.org/@aws-sdk/credential-provider-ini/-/credential-provider-ini-3.974.2.tgz
 @aws-sdk/credential-provider-login@3.972.96: https://registry.npmjs.org/@aws-sdk/credential-provider-login/-/credential-provider-login-3.972.96.tgz
-@aws-sdk/credential-provider-login@3.973.0: https://registry.npmjs.org/@aws-sdk/credential-provider-login/-/credential-provider-login-3.973.0.tgz
+@aws-sdk/credential-provider-login@3.973.2: https://registry.npmjs.org/@aws-sdk/credential-provider-login/-/credential-provider-login-3.973.2.tgz
 @aws-sdk/credential-provider-node@3.972.102: https://registry.npmjs.org/@aws-sdk/credential-provider-node/-/credential-provider-node-3.972.102.tgz
-@aws-sdk/credential-provider-node@3.973.0: https://registry.npmjs.org/@aws-sdk/credential-provider-node/-/credential-provider-node-3.973.0.tgz
+@aws-sdk/credential-provider-node@3.973.2: https://registry.npmjs.org/@aws-sdk/credential-provider-node/-/credential-provider-node-3.973.2.tgz
 @aws-sdk/credential-provider-process@3.972.88: https://registry.npmjs.org/@aws-sdk/credential-provider-process/-/credential-provider-process-3.972.88.tgz
-@aws-sdk/credential-provider-process@3.972.89: https://registry.npmjs.org/@aws-sdk/credential-provider-process/-/credential-provider-process-3.972.89.tgz
+@aws-sdk/credential-provider-process@3.972.91: https://registry.npmjs.org/@aws-sdk/credential-provider-process/-/credential-provider-process-3.972.91.tgz
 @aws-sdk/credential-provider-sso@3.973.32: https://registry.npmjs.org/@aws-sdk/credential-provider-sso/-/credential-provider-sso-3.973.32.tgz
-@aws-sdk/credential-provider-sso@3.974.0: https://registry.npmjs.org/@aws-sdk/credential-provider-sso/-/credential-provider-sso-3.974.0.tgz
+@aws-sdk/credential-provider-sso@3.974.2: https://registry.npmjs.org/@aws-sdk/credential-provider-sso/-/credential-provider-sso-3.974.2.tgz
 @aws-sdk/credential-provider-web-identity@3.972.94: https://registry.npmjs.org/@aws-sdk/credential-provider-web-identity/-/credential-provider-web-identity-3.972.94.tgz
-@aws-sdk/credential-provider-web-identity@3.973.0: https://registry.npmjs.org/@aws-sdk/credential-provider-web-identity/-/credential-provider-web-identity-3.973.0.tgz
+@aws-sdk/credential-provider-web-identity@3.973.2: https://registry.npmjs.org/@aws-sdk/credential-provider-web-identity/-/credential-provider-web-identity-3.973.2.tgz
 @aws-sdk/middleware-sdk-route53@3.972.30: https://registry.npmjs.org/@aws-sdk/middleware-sdk-route53/-/middleware-sdk-route53-3.972.30.tgz
+@aws-sdk/nested-clients@3.998.10: https://registry.npmjs.org/@aws-sdk/nested-clients/-/nested-clients-3.998.10.tgz
 @aws-sdk/nested-clients@3.998.7: https://registry.npmjs.org/@aws-sdk/nested-clients/-/nested-clients-3.998.7.tgz
-@aws-sdk/nested-clients@3.998.8: https://registry.npmjs.org/@aws-sdk/nested-clients/-/nested-clients-3.998.8.tgz
 @aws-sdk/signature-v4-multi-region@3.996.53: https://registry.npmjs.org/@aws-sdk/signature-v4-multi-region/-/signature-v4-multi-region-3.996.53.tgz
 @aws-sdk/token-providers@3.1188.0: https://registry.npmjs.org/@aws-sdk/token-providers/-/token-providers-3.1188.0.tgz
-@aws-sdk/token-providers@3.1190.0: https://registry.npmjs.org/@aws-sdk/token-providers/-/token-providers-3.1190.0.tgz
+@aws-sdk/token-providers@3.1197.0: https://registry.npmjs.org/@aws-sdk/token-providers/-/token-providers-3.1197.0.tgz
 @aws-sdk/types@3.975.2: https://registry.npmjs.org/@aws-sdk/types/-/types-3.975.2.tgz
 @aws-sdk/xml-builder@3.972.45: https://registry.npmjs.org/@aws-sdk/xml-builder/-/xml-builder-3.972.45.tgz
 @aws/lambda-invoke-store@0.3.0: https://registry.npmjs.org/@aws/lambda-invoke-store/-/lambda-invoke-store-0.3.0.tgz
@@ -99,7 +99,7 @@ Exact JavaScript dependency source archives:
 @rejetto/kvstorage@0.18.1: https://registry.npmjs.org/@rejetto/kvstorage/-/kvstorage-0.18.1.tgz
 @rejetto/nat-upnp@2.1.4: https://registry.npmjs.org/@rejetto/nat-upnp/-/nat-upnp-2.1.4.tgz
 @smithy/core@3.42.0: https://registry.npmjs.org/@smithy/core/-/core-3.42.0.tgz
-@smithy/core@3.43.0: https://registry.npmjs.org/@smithy/core/-/core-3.43.0.tgz
+@smithy/core@3.43.3: https://registry.npmjs.org/@smithy/core/-/core-3.43.3.tgz
 @smithy/credential-provider-imds@4.6.0: https://registry.npmjs.org/@smithy/credential-provider-imds/-/credential-provider-imds-4.6.0.tgz
 @smithy/fetch-http-handler@5.8.1: https://registry.npmjs.org/@smithy/fetch-http-handler/-/fetch-http-handler-5.8.1.tgz
 @smithy/node-http-handler@4.14.2: https://registry.npmjs.org/@smithy/node-http-handler/-/node-http-handler-4.14.2.tgz
@@ -164,7 +164,9 @@ escape-html@1.0.3: https://registry.npmjs.org/escape-html/-/escape-html-1.0.3.tg
 escape-string-regexp@4.0.0: https://registry.npmjs.org/escape-string-regexp/-/escape-string-regexp-4.0.0.tgz
 fast-glob@3.3.3: https://registry.npmjs.org/fast-glob/-/fast-glob-3.3.3.tgz
 fast-xml-builder@1.3.2: https://registry.npmjs.org/fast-xml-builder/-/fast-xml-builder-1.3.2.tgz
+fast-xml-builder@1.3.4: https://registry.npmjs.org/fast-xml-builder/-/fast-xml-builder-1.3.4.tgz
 fast-xml-parser@5.12.1: https://registry.npmjs.org/fast-xml-parser/-/fast-xml-parser-5.12.1.tgz
+fast-xml-parser@5.12.2: https://registry.npmjs.org/fast-xml-parser/-/fast-xml-parser-5.12.2.tgz
 fastq@1.15.0: https://registry.npmjs.org/fastq/-/fastq-1.15.0.tgz
 fastq@1.20.5: https://registry.npmjs.org/fastq/-/fastq-1.20.5.tgz
 fill-range@7.1.1: https://registry.npmjs.org/fill-range/-/fill-range-7.1.1.tgz
@@ -199,6 +201,7 @@ is-glob@4.0.3: https://registry.npmjs.org/is-glob/-/is-glob-4.0.3.tgz
 is-number@7.0.0: https://registry.npmjs.org/is-number/-/is-number-7.0.0.tgz
 is-type-of@1.4.0: https://registry.npmjs.org/is-type-of/-/is-type-of-1.4.0.tgz
 is-unsafe@2.0.3: https://registry.npmjs.org/is-unsafe/-/is-unsafe-2.0.3.tgz
+is-unsafe@2.0.4: https://registry.npmjs.org/is-unsafe/-/is-unsafe-2.0.4.tgz
 is-wsl@2.2.0: https://registry.npmjs.org/is-wsl/-/is-wsl-2.2.0.tgz
 isarray@1.0.0: https://registry.npmjs.org/isarray/-/isarray-1.0.0.tgz
 isstream@0.1.2: https://registry.npmjs.org/isstream/-/isstream-0.1.2.tgz
@@ -209,13 +212,14 @@ json-parse-even-better-errors@2.3.1: https://registry.npmjs.org/json-parse-even-
 jsonfile@6.2.1: https://registry.npmjs.org/jsonfile/-/jsonfile-6.2.1.tgz
 keygrip@1.1.0: https://registry.npmjs.org/keygrip/-/keygrip-1.1.0.tgz
 koa-compose@4.1.0: https://registry.npmjs.org/koa-compose/-/koa-compose-4.1.0.tgz
+koa-compose@4.3.1: https://registry.npmjs.org/koa-compose/-/koa-compose-4.3.1.tgz
 koa-compress@5.2.2: https://registry.npmjs.org/koa-compress/-/koa-compress-5.2.2.tgz
 koa-compress@5.3.0: https://registry.npmjs.org/koa-compress/-/koa-compress-5.3.0.tgz
 koa-is-json@1.0.0: https://registry.npmjs.org/koa-is-json/-/koa-is-json-1.0.0.tgz
 koa-mount@4.2.0: https://registry.npmjs.org/koa-mount/-/koa-mount-4.2.0.tgz
 koa-session@6.4.0: https://registry.npmjs.org/koa-session/-/koa-session-6.4.0.tgz
 koa@3.2.1: https://registry.npmjs.org/koa/-/koa-3.2.1.tgz
-koa@3.3.0: https://registry.npmjs.org/koa/-/koa-3.3.0.tgz
+koa@3.3.1: https://registry.npmjs.org/koa/-/koa-3.3.1.tgz
 limiter@3.0.0: https://registry.npmjs.org/limiter/-/limiter-3.0.0.tgz
 lines-and-columns@1.2.4: https://registry.npmjs.org/lines-and-columns/-/lines-and-columns-1.2.4.tgz
 lodash.debounce@4.0.8: https://registry.npmjs.org/lodash.debounce/-/lodash.debounce-4.0.8.tgz
@@ -311,7 +315,7 @@ valtio@1.13.2: https://registry.npmjs.org/valtio/-/valtio-1.13.2.tgz
 vary@1.1.2: https://registry.npmjs.org/vary/-/vary-1.1.2.tgz
 wouter@3.13.0: https://registry.npmjs.org/wouter/-/wouter-3.13.0.tgz
 ws@8.23.1: https://registry.npmjs.org/ws/-/ws-8.23.1.tgz
-ws@8.23.2: https://registry.npmjs.org/ws/-/ws-8.23.2.tgz
+ws@8.23.4: https://registry.npmjs.org/ws/-/ws-8.23.4.tgz
 xml-naming@0.3.0: https://registry.npmjs.org/xml-naming/-/xml-naming-0.3.0.tgz
 xml-naming@0.3.1: https://registry.npmjs.org/xml-naming/-/xml-naming-0.3.1.tgz
 xxhashjs@0.2.2: https://registry.npmjs.org/xxhashjs/-/xxhashjs-0.2.2.tgz
@@ -319,7 +323,10 @@ yaml@1.10.3: https://registry.npmjs.org/yaml/-/yaml-1.10.3.tgz
 yaml@2.9.1: https://registry.npmjs.org/yaml/-/yaml-2.9.1.tgz
 yazl@3.3.1: https://registry.npmjs.org/yazl/-/yazl-3.3.1.tgz
 
-The executable embeds Node.js v24.23.0, whose source is available at:
+For executables built with Bun, see BUN-NOTICES.txt in the archive for the
+runtime version, source and build instructions.
+
+Executables built with pkg embed Node.js v24.23.0, whose source is available at:
 https://github.com/nodejs/node/tree/v24.23.0
 
 Node.js is patched by @yao-pkg/pkg-fetch 3.6.10. Its source and the
