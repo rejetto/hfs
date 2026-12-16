@@ -32,7 +32,7 @@
     "dist": "STASHED=; STASH_BEFORE=$(git rev-parse -q --verify refs/stash || true); git update-index -q --refresh; if ! git diff-index --quiet HEAD --; then git stash push -m 'dist' || exit $?; STASH_AFTER=$(git rev-parse -q --verify refs/stash || true); [ \"$STASH_AFTER\" != \"$STASH_BEFORE\" ] && STASHED=1; fi; npm audit --omit=dev --audit-level=moderate && CI=1 FORCE_COLOR=1 npm run dist-uncommitted; EXIT_CODE=$?; if [ -n \"$STASHED\" ]; then git stash pop || exit $?; fi; exit $EXIT_CODE",
     "dist-uncommitted": "rm -rf dist && npm run build-server && (npm run test-with-server & tests=$!; npm run build-frontend & fe=$!; npm run build-admin & ad=$!; wait $tests; code=$?; wait $fe || code=$?; wait $ad || code=$?; exit $code) && npm run dist-modules && (npm run test-ui & ui=$!; npm run dist-bin-targets & bins=$!; wait $ui; code=$?; wait $bins || code=$?; exit $code)",
     "dist-bin": "npm run dist-modules && npm run dist-bin-targets",
-    "dist-bin-targets": "if [ \"$HFS_PACKAGER\" = bun ]; then npm run dist-bin-bun -- all; else npm run dist-bin-pkg; fi",
+    "dist-bin-targets": "if [ \"$HFS_PACKAGER\" = pkg ]; then npm run dist-bin-pkg; else npm run dist-bin-bun -- all; fi",
     "dist-bin-bun": "bun scripts/build-bun.mjs",
     "test-bun-bin": "node --import tsx --test tests/bun-exe.test.ts",
     "dist-bin-pkg": "npm run dist-bin-win && npm run dist-bin-linux && npm run dist-bin-linux-arm && npm run dist-bin-mac && npm run dist-bin-mac-arm",

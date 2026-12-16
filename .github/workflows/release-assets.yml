@@ -6,8 +6,8 @@ on:
       packager:
         description: 'Executable packager'
         type: choice
-        options: [pkg, bun]
-        default: pkg
+        options: [bun, pkg]
+        default: bun
       include_unix:
         description: 'Also build Linux and macOS (four extra jobs)'
         type: boolean
