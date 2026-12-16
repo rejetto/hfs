@@ -1,6 +1,7 @@
 import test, { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
+import { serverRuntime, sourceServerArgs } from './server'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
@@ -133,7 +134,7 @@ test('shutdown: quit closes HTTPS sockets before their TLS handshake', { timeout
         // Node exposes TCP acceptance before the TLS handshake
         server_code: 'exports.init = api => { api.events.on("connection", () => console.log("Test TCP accepted")) }',
     }))
-    const child = spawn(process.execPath, ['--import', 'tsx', resolve(__dirname, '../src/index.ts'),
+    const child = spawn(serverRuntime, [...sourceServerArgs,
         '--cwd', cwd, '--no-central'], { cwd: resolve(__dirname, '..'), stdio: ['pipe', 'pipe', 'pipe'] })
     const stopped = once(child, 'exit')
     t.after(async () => {

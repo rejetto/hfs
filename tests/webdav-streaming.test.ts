@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { serverRuntime, sourceServerArgs } from './server'
 import { once } from 'node:events'
 import { mkdtemp, mkdir, readdir, writeFile, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -138,7 +139,7 @@ exports.init = api => {
             })) },
         ] },
     }))
-    const child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts', '--cwd', cwd, '--no-central'], {
+    const child = spawn(serverRuntime, [...sourceServerArgs, '--cwd', cwd, '--no-central'], {
         cwd: resolve(__dirname, '..'), stdio: ['ignore', 'pipe', 'pipe'],
         env: { ...process.env, TMPDIR: scratch, TEMP: scratch, TMP: scratch },
     })

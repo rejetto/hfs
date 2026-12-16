@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { serverRuntime, compiledServer } from './server'
 import { once } from 'node:events'
 import { access, mkdtemp, mkdir, writeFile, readFile, rm, symlink, rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { resolve, join } from 'node:path'
+import { join } from 'node:path'
 import { get as httpsGet } from 'node:https'
 import { get as httpGet } from 'node:http'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -177,7 +178,7 @@ exports.init = api => {
         cert: 'cert.pem', private_key: 'key.pem', enable_plugins: [],
         open_browser_at_start: false, log: 'public-access.log', error_log: 'public-error.log', dont_log_net: '',
     }))
-    const child = spawn(process.execPath, [resolve(__dirname, '../dist/src/index.js'), '--cwd', cwd, '--no-central'], {
+    const child = spawn(serverRuntime, [compiledServer, '--cwd', cwd, '--no-central'], {
         stdio: ['ignore', 'pipe', 'pipe'],
     })
     const stopped = once(child, 'exit')

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { serverRuntime, sourceServerArgs } from './server'
 import { once } from 'node:events'
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -41,7 +42,7 @@ test('uploaded XML MIME types require approval for inline serving', { timeout: 3
             children: cases.filter(x => x.mime || x.sourceName)
                 .map(({ name, mime, sourceName }) => ({ name, source: join(share, sourceName || name), mime })) },
     }))
-    const child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts', '--cwd', cwd, '--no-central'], {
+    const child = spawn(serverRuntime, [...sourceServerArgs, '--cwd', cwd, '--no-central'], {
         cwd: resolve(__dirname, '..'), stdio: ['ignore', 'pipe', 'pipe'],
     })
     const stopped = once(child, 'exit')

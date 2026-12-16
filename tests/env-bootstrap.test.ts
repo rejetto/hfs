@@ -1,10 +1,11 @@
 import test, { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { serverRuntime, compiledServer } from './server'
 import { once } from 'node:events'
 import { mkdtemp, writeFile, readFile, rm, rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { resolve, join } from 'node:path'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
 import yaml from 'yaml'
@@ -294,7 +295,7 @@ async function startServer(cwd: string, stops: (() => Promise<void>)[], env: Nod
     const extra = [...args]
     for (const [key, value] of Object.entries(options))
         if (!args.includes('--' + key)) extra.push('--' + key, value)
-    const child = spawn(process.execPath, [resolve(__dirname, '../dist/src/index.js'), '--no-central', ...extra], {
+    const child = spawn(serverRuntime, [compiledServer, '--no-central', ...extra], {
         env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('HFS_') && key !== 'COOKIE_SIGN_KEYS')), ...env },
         stdio: ['ignore', 'pipe', 'pipe'],
     })

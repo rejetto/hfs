@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { serverRuntime, compiledServer } from './server'
 import { once } from 'node:events'
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
 test('plugin search composes predicates before pagination and cleans registrations on unload', { timeout: 20000 }, async t => {
@@ -53,7 +54,7 @@ exports.init = api => {
         zip_calculate_size_for_seconds: 0,
         vfs: { children: [{ name: 'files', source: join(cwd, 'shared') }] },
     }))
-    const child = spawn(process.execPath, [resolve('dist/src/index.js'), '--cwd', cwd, '--no-central'], { stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(serverRuntime, [compiledServer, '--cwd', cwd, '--no-central'], { stdio: ['ignore', 'pipe', 'pipe'] })
     const exited = once(child, 'exit')
     t.after(async () => { await writeFile(join(cwd, 'release'), ''); child.kill(); await exited; await rm(cwd, { recursive: true, force: true }) })
     let output = '', base = ''

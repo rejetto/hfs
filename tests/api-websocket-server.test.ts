@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { serverRuntime, compiledServer } from './server'
 import { once } from 'node:events'
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import WebSocket from 'ws'
 import { pki } from 'node-forge'
@@ -52,7 +53,7 @@ exports.customRest = {
         accounts: { admin: { password: 'test-secret', admin: true } },
         vfs: { children: [{ name: 'è漢🙂' }] },
     }))
-    const child = spawn(process.execPath, [resolve(__dirname, '../dist/src/index.js'), '--cwd', cwd, '--no-central'], {
+    const child = spawn(serverRuntime, [compiledServer, '--cwd', cwd, '--no-central'], {
         stdio: ['ignore', 'pipe', 'pipe'],
     })
     const stopped = once(child, 'exit')

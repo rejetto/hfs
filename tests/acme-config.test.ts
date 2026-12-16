@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { serverRuntime, compiledServer } from './server'
 import { once } from 'node:events'
 import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -82,7 +83,7 @@ require(${JSON.stringify(require.resolve('@rejetto/acme-client', { paths: [resol
     assert.match(await wildcard.text(), /Select a DNS provider for wildcard certificates/)
 
     async function start(nodeArgs: string[] = []) {
-        const child = spawn(process.execPath, [...nodeArgs, resolve(__dirname, '../dist/src/index.js'), '--cwd', cwd, '--no-central'], {
+        const child = spawn(nodeArgs.length ? process.execPath : serverRuntime, [...nodeArgs, compiledServer, '--cwd', cwd, '--no-central'], {
             env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('HFS_'))), stdio: ['ignore', 'pipe', 'pipe'],
         })
         let output = '', url = ''

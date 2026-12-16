@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { serverRuntime, sourceServerArgs } from './server'
 import { once } from 'node:events'
 import { mkdtemp, mkdir, writeFile, readFile, rm, stat, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -25,7 +26,7 @@ for (const retention of [0, 60]) {
             vfs: { source: share, can_upload: ['owner'], can_delete: false,
                 children: [{ source: join(share, 'blocked'), can_upload: false }] },
         }))
-        const child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts', '--cwd', cwd, '--no-central'], {
+        const child = spawn(serverRuntime, [...sourceServerArgs, '--cwd', cwd, '--no-central'], {
             cwd: resolve(__dirname, '..'), stdio: ['ignore', 'pipe', 'pipe'],
         })
         const stopped = once(child, 'exit')

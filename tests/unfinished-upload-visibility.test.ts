@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, ChildProcess } from 'node:child_process'
+import { serverRuntime, sourceServerArgs } from './server'
 import { once } from 'node:events'
 import { mkdtemp, mkdir, writeFile, readFile, rm, stat, symlink, open } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -396,7 +397,7 @@ test('unfinished uploads are private to their owner and administrators', { timeo
 
     async function start() {
         output = ''
-        child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts', '--cwd', cwd, '--no-central'], {
+        child = spawn(serverRuntime, [...sourceServerArgs, '--cwd', cwd, '--no-central'], {
             cwd: resolve(__dirname, '..'), stdio: ['ignore', 'pipe', 'pipe'],
             env: { ...process.env, COOKIE_SIGN_KEYS: 'unfinished-upload-test' },
         })

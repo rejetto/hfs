@@ -27,6 +27,7 @@ been built, so their files are available in `dist` folder.
 To run tests
 - `npm run build-all`
 - `npm run test-with-server` (backend tests)
+- `npm run test-bun` (after `npm run build-all`, with Bun on PATH) runs the backend suite and the WebSocket integration test against the compiled server. Node runs the tests and any server fixtures that require Node preloads. The Bun compatibility workflow runs weekly on Linux and can also be started manually.
 - `node --import tsx --test tests/acme-dns.test.ts tests/acme-dns-providers.test.ts tests/acme-config.test.ts` (DNS recipes, local DNS propagation and persisted settings/plugin lifecycle; compile the server and copy `central.json` to `dist/` first).
 - For the ACME Admin form, run `npx playwright test admin-acme --project=chromium`. The test exercises the real form with API and progress-stream fixtures.
 - `node --import tsx --test tests/api-websocket.test.ts tests/api-websocket-server.test.ts` (Origin validation, session authorization, stream cleanup and SSE compatibility; compile the server first).
