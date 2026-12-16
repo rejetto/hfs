@@ -8,7 +8,8 @@ import { HTTP_BAD_REQUEST, HTTP_FORBIDDEN, HTTP_METHOD_NOT_ALLOWED, HTTP_NO_CONT
 import { getNodeName, VfsNode } from './vfs'
 import mimetypes from 'mime-types'
 import { defineConfig } from './config'
-import { CFG, Dict, makeMatcher, matches, try_ } from './misc'
+import { CFG, Dict, KB, MB, makeMatcher, matches, try_ } from './misc'
+import { hasUnlimitedBandwidth } from './throttler'
 import _ from 'lodash'
 import { basename, extname } from 'path'
 import { promisify } from 'util'
@@ -148,8 +149,12 @@ export async function serveFile(ctx: Koa.Context, filePath:string, mime?:string,
         const range = applyRange(ctx, size)
         if (ctx.status >= 400) return // applyRange may have set an error
         // catch open failures before Koa starts sending the response
-        if (ctx.state.vfsNode)
-            ctx.body = await openAuthorizedReadStream(filePath, await ctx.state.vfsNode.stats || stats, ctx, range || undefined)
+        if (ctx.state.vfsNode) {
+            // larger reads save CPU on long transfers but tie up more memory on throttled connections
+            const highWaterMark = ctx.method === 'GET' && ctx.response.length >= MB && hasUnlimitedBandwidth(ctx)
+                ? 256 * KB : undefined
+            ctx.body = await openAuthorizedReadStream(filePath, await ctx.state.vfsNode.stats || stats, ctx, range || undefined, highWaterMark)
+        }
         else {
             const stream = createReadStream(filePath, range || undefined)
             await once(stream, 'open')
@@ -181,7 +186,7 @@ export function createAuthorizedReadStream(source: string, expected: Stats, ctx:
     })())
 }
 
-async function openAuthorizedReadStream(source: string, expected: Stats, ctx: Koa.Context, range?: { start: number, end: number }) {
+async function openAuthorizedReadStream(source: string, expected: Stats, ctx: Koa.Context, range?: { start: number, end: number }, highWaterMark?: number) {
     const fd = await promisify(open)(source, 'r')
     try {
         const stats = await promisify(fstat)(fd)
@@ -190,7 +195,7 @@ async function openAuthorizedReadStream(source: string, expected: Stats, ctx: Ko
             || !await canAccessUnfinishedUpload({ source, stats }, ctx))
             throw Object.assign(Error("File changed before reading"), { code: 'EACCES', status: HTTP_NOT_FOUND })
         // the stream owns the descriptor, including when a download is aborted
-        return createReadStream(source, { ...range, fd })
+        return createReadStream(source, { ...range, fd, highWaterMark })
     }
     catch (error) {
         await promisify(close)(fd)

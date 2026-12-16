@@ -31,6 +31,14 @@ maxKbpsPerIp.sub(v => {
             group.updateLimit(v)
 })
 
+function bypassesBandwidthLimits(ctx: Koa.Context) {
+    return ctx.state.account?.ignore_limits || isLocalHost(ctx)
+}
+
+export function hasUnlimitedBandwidth(ctx: Koa.Context) {
+    return bypassesBandwidthLimits(ctx) || mainThrottleGroup.getLimit() === Infinity && maxKbpsPerIp.get() === Infinity
+}
+
 export const throttler: Koa.Middleware = async (ctx, next) => {
     await next()
     let { body } = ctx
@@ -40,7 +48,7 @@ export const throttler: Koa.Middleware = async (ctx, next) => {
     if (!body || !(body instanceof Readable))
         return
     // we wrap the stream also for unlimited connections to get speed and other features
-    const noLimit = ctx.state.account?.ignore_limits || isLocalHost(ctx)
+    const noLimit = bypassesBandwidthLimits(ctx)
     const groupKey = noLimit ? '' : ctx.ip
     const ipGroup = ip2group[groupKey] ||= {
         count: 0,

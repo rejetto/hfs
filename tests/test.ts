@@ -31,7 +31,7 @@ import { PassThrough, Readable } from 'stream'
 import { once } from 'events'
 import { QuickZipStream } from '../src/QuickZipStream'
 import { XMLValidator } from 'fast-xml-parser'
-import { BASIC_AUTHENTICATE_HEADER, DOWNLOAD_ONLY, PLUGIN_MAIN_FILE } from '../src/cross'
+import { BASIC_AUTHENTICATE_HEADER, DOWNLOAD_ONLY, MB, PLUGIN_MAIN_FILE } from '../src/cross'
 import { ClientRequest, createServer, request as httpRequest } from 'http'
 import fswin from 'fswin'
 import { tmpdir } from 'os'
@@ -66,8 +66,9 @@ const CANT_OVERWRITE_NAME = 'cant-overwrite'
 const CANT_OVERWRITE_URI = `/for-admins/${CANT_OVERWRITE_NAME}/`
 const UPLOAD_RELATIVE = `${UPLOAD_DIR}/gpl.png`
 const UPLOAD_DEST = UPLOAD_ROOT + UPLOAD_RELATIVE
-const BIG_CONTENT = _.repeat(randomId(10), 300_000) // 3MB, big enough to saturate buffers
-const throttle = BIG_CONTENT.length /1000 /0.8 // KB, finish in 0.8s, quick but still overlapping downloads
+const BIG_CONTENT = _.repeat(randomId(10), 300_000)
+// a 3 MB response can fit entirely in loopback buffers and release the download slot before the next request
+const DOWNLOAD_SIZE = 16 * MB
 const SAMPLE_FILE_PATH = resolve(__dirname, 'page/gpl.png')
 const WEBDAV_UA = 'Microsoft-WebDAV-MiniRedir/10.0.22000'
 const OFFICE_WEBDAV_UA = 'Microsoft Office Existence Discovery'
@@ -2885,7 +2886,7 @@ describe('webdav', () => {
 describe('limits', () => {
     const fn = ROOT + 'big'
     const fnLimited = ROOT + 'big-limited'
-    before(() => Promise.all([fn, fnLimited].map(x => writeFile(x, BIG_CONTENT))))
+    before(() => Promise.all([fn, fnLimited].map(x => writeFile(x, sizedStream(DOWNLOAD_SIZE)))))
     test('max_dl', () => testMaxDl('/' + fn, 1, 2, { jar: {} }))
     test('max_dl.zip', () => testMaxDl('/tests/?get=zip&list=big', 1, 2, { jar: {} }))
     test('declared GUI assets inherit the download-limit exemption and can override it', async () => {
@@ -2926,10 +2927,11 @@ describe('limits', () => {
     test('HEAD detects a full download limit while HFS assets remain accessible', async () => {
         const id = 'list-uploader'
         const adminReq = { auth, jar: {} }
+        const uri = '/' + fnLimited
         await reqApi('start_plugin', { id }, 200, adminReq)()
-        const download = await httpStream(BASE_URL + '/tests/big', { jar: {} })
+        const download = await httpStream(BASE_URL + uri, { jar: {} })
         try {
-            await req('/tests/big', (_data, response) => {
+            await req(uri, (_data, response) => {
                 if (response.statusCode !== 429 || response.headers['retry-after'] !== '60')
                     throw Error('HEAD did not report the occupied download slot')
             }, { method: 'HEAD', jar: {}, headers: { 'cache-control': 'no-cache' } })()
@@ -2939,7 +2941,7 @@ describe('limits', () => {
             download.destroy()
             await reqApi('stop_plugin', { id }, 200, adminReq)()
         }
-        if (!await waitFor(() => req('/tests/big', 200, { method: 'HEAD', jar: {} })().then(() => true, () => false)))
+        if (!await waitFor(() => req(uri, 200, { method: 'HEAD', jar: {} })().then(() => true, () => false)))
             throw Error('HEAD did not observe the released slot')
     })
     for (const key of ['max_downloads', 'max_downloads_per_ip', 'max_downloads_per_account'])
@@ -2966,7 +2968,7 @@ describe('limits', () => {
         const source = resolve(__dirname, 'tmp', name)
         const adminReq = { auth, jar: {} }
         await mkdir(source, { recursive: true })
-        await writeFile(join(source, 'index.html'), BIG_CONTENT)
+        await writeFile(join(source, 'index.html'), sizedStream(DOWNLOAD_SIZE))
         try {
             await reqApi('add_vfs', { name, source, default: 'index.html' }, 200, adminReq)()
             await testMaxDl('/' + name + '/', 1, 2, { jar: {} })
@@ -2982,7 +2984,7 @@ describe('limits', () => {
         const index = join(source, 'index.html')
         const adminReq = { auth, jar: {} }
         await mkdir(source, { recursive: true })
-        await writeFile(index, BIG_CONTENT)
+        await writeFile(index, sizedStream(DOWNLOAD_SIZE))
         try {
             await reqApi('add_vfs', {
                 name, source, default: 'index.html', gui_asset: true,
@@ -5428,7 +5430,7 @@ describe('after-login', () => {
     })
     test('max_dl.account', async () => {
         const uri = `${UPLOAD_ROOT}${UPLOAD_DIR}/big`
-        await reqUpload(uri, 200, BIG_CONTENT)()
+        await reqUpload(uri, 200, sizedStream(DOWNLOAD_SIZE), DOWNLOAD_SIZE)()
         await testMaxDl(uri, 2, 1)
     })
     test('logout', async () => {
@@ -6418,21 +6420,19 @@ function uploadUriToPath(uri: string) {
     return resolve(UPLOAD_DISK_ROOT, decodeURI(uri).replace(UPLOAD_ROOT, ''))
 }
 
-async function testMaxDl(uri: string, good: number, bad: number, reqOptions: ReqOptions={}) {
-    // make good+bad requests, and check results
-    await Promise.all(_.range(good + bad).map(i => req(uri + (uri.includes('?') ? '&' : '?') + i, (_data, res) => {
-        if (res.statusCode === 429) {
-            if (!bad--)
-                throw "too many refused"
-            return
-        }
-        if (res.statusCode === 200) {
-            if (!good--)
-                throw "too many accepted"
-            return
-        }
-        throw "unexpected status " + res.statusCode
-    }, { throttle, ...reqOptions })() )) // slow down to ensure the attempted downloads are all concurrent
+async function testMaxDl(uri: string, good: number, bad: number, options: XRequestOptions={}) {
+    const requests = _.times(good + bad, i => {
+        const path = uri + (uri.includes('?') ? '&' : '?') + i
+        return httpStream(defaultBaseUrl + path, { path, jar, ...options, httpThrow: false })
+    })
+    // keep the response bodies paused until the server has decided every request, then drain even on failure
+    await Promise.allSettled(requests)
+    const statuses = await Promise.all(requests.map(async request => {
+        const res = await request
+        await once(res.resume(), 'end')
+        return res.statusCode
+    }))
+    assert.deepEqual(statuses.sort(), [...Array(good).fill(200), ...Array(bad).fill(429)])
 }
 
 type TesterFunction = ((data: any, fullResponse: any) => boolean | void) // true or void for ok, false or throw for error
@@ -6451,11 +6451,11 @@ type Tester = number
         cb?: TesterFunction
     }
 
-type ReqOptions = XRequestOptions & { throttle?: number, baseUrl?: string }
+type ReqOptions = XRequestOptions & { baseUrl?: string }
 
 const jar = {}
 
-function req(url: string, test:Tester, { baseUrl, throttle, ...requestOptions }: ReqOptions={}) {
+function req(url: string, test:Tester, { baseUrl, ...requestOptions }: ReqOptions={}) {
     // passing 'path' keeps it as it is, avoiding internal resolving
     let abortable // copy abortable interface to returned promise
     return () => Object.assign(
@@ -6477,8 +6477,7 @@ function req(url: string, test:Tester, { baseUrl, throttle, ...requestOptions }:
             test = { re:test }
         if (typeof test === 'number')
             test = { status: test }
-        const stream = throttle ? res.pipe(new ThrottledStream(new ThrottleGroup(throttle))) : res
-        const data = await stream2string(stream).catch(() => '')
+        const data = await stream2string(res).catch(() => '')
         const obj = tryJson(data)
         if (typeof test === 'object') {
             let { status, mime, re, inList, outList, length, permInList } = test
