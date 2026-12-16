@@ -1,5 +1,6 @@
 // This file is part of HFS - Copyright 2021-2023, Massimo Melina <a@rejetto.com> - License https://www.gnu.org/licenses/gpl-3.0.txt
 
+import { srcDir } from './serverModules'
 import minimist from 'minimist'
 import * as fs from 'fs'
 import { homedir } from 'os'
@@ -29,7 +30,7 @@ catch(e: any) {
 export const DEV = process.env.DEV ? 'DEV' : ''
 export const ORIGINAL_CWD = process.cwd()
 export const HFS_STARTED = new Date()
-const PKG_PATH = join(__dirname, '..', 'package.json')
+const PKG_PATH = join(srcDir, '..', 'package.json')
 export const BUILD_TIMESTAMP = fs.statSync(PKG_PATH).mtime.toISOString()
 const pkg = JSON.parse(fs.readFileSync(PKG_PATH,'utf8'))
 export const VERSION = pkg.version as string
@@ -37,7 +38,7 @@ export const RUNNING_BETA = VERSION.includes('-')
 export const IS_WINDOWS = process.platform === 'win32'
 export const IS_MAC = process.platform === 'darwin'
 export const IS_BINARY = !/node|bun/.test(basename(process.execPath)) // this won't be node if pkg was used
-export const APP_PATH = dirname(IS_BINARY ? process.execPath : __dirname) // __dirname's parent can be compared with cwd
+export const APP_PATH = dirname(IS_BINARY ? process.execPath : srcDir) // srcDir's parent can be compared with cwd
 export const MIME_AUTO = 'auto'
 export const CONFIG_FILE = 'config.yaml'
 

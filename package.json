@@ -32,7 +32,10 @@
     "dist": "STASHED=; STASH_BEFORE=$(git rev-parse -q --verify refs/stash || true); git update-index -q --refresh; if ! git diff-index --quiet HEAD --; then git stash push -m 'dist' || exit $?; STASH_AFTER=$(git rev-parse -q --verify refs/stash || true); [ \"$STASH_AFTER\" != \"$STASH_BEFORE\" ] && STASHED=1; fi; npm audit --omit=dev --audit-level=moderate && CI=1 FORCE_COLOR=1 npm run dist-uncommitted; EXIT_CODE=$?; if [ -n \"$STASHED\" ]; then git stash pop || exit $?; fi; exit $EXIT_CODE",
     "dist-uncommitted": "rm -rf dist && npm run build-server && (npm run test-with-server & tests=$!; npm run build-frontend & fe=$!; npm run build-admin & ad=$!; wait $tests; code=$?; wait $fe || code=$?; wait $ad || code=$?; exit $code) && npm run dist-modules && (npm run test-ui & ui=$!; npm run dist-bin-targets & bins=$!; wait $ui; code=$?; wait $bins || code=$?; exit $code)",
     "dist-bin": "npm run dist-modules && npm run dist-bin-targets",
-    "dist-bin-targets": "npm run dist-bin-win && npm run dist-bin-linux && npm run dist-bin-linux-arm && npm run dist-bin-mac && npm run dist-bin-mac-arm",
+    "dist-bin-targets": "if [ \"$HFS_PACKAGER\" = bun ]; then npm run dist-bin-bun -- all; else npm run dist-bin-pkg; fi",
+    "dist-bin-bun": "bun scripts/build-bun.mjs",
+    "test-bun-bin": "node --import tsx --test tests/bun-exe.test.ts",
+    "dist-bin-pkg": "npm run dist-bin-win && npm run dist-bin-linux && npm run dist-bin-linux-arm && npm run dist-bin-mac && npm run dist-bin-mac-arm",
     "dist-modules": "cp package.json central.json README.md LICENSE* dist && cd dist && npm pkg delete devDependencies workspaces scripts.postinstall && rm -rf node_modules && npm install --omit=dev && npm shrinkwrap && cd .. && node scripts/prepare-xattr-bindings.js && node scripts/generate-legal.js && node scripts/prune_modules.js",
     "dist-bin-win": "cd dist && pkg . --public -C gzip -t node24-win-x64 && npx resedit-cli --in hfs.exe --icon 1,../hfs.ico --out hfs.exe && zip hfs-windows-x64-$(jq -r .version ../package.json).zip hfs.exe *.txt -r plugins && cd ..",
     "dist-bin-mac-arm": "cd dist && pkg . --public -C gzip -t node24-macos-arm64 && zip hfs-mac-arm64-$(jq -r .version ../package.json).zip hfs *.txt -r plugins && cd ..",
@@ -43,7 +46,7 @@
     "dist-mac-arm": "npm run dist-modules && npm run dist-bin-mac-arm",
     "dist-mac": "npm run dist-modules && npm run dist-bin-mac",
     "dist-linux": "npm run dist-modules && npm run dist-bin-linux",
-    "dist-node": "npm run dist-modules && cd dist && zip hfs-node-$(jq -r .version ../package.json).zip -r * -x *.zip *.exe hfs-* *.log logs"
+    "dist-node": "npm run dist-modules && cd dist && zip hfs-node-$(jq -r .version ../package.json).zip -r * -x *.zip *.exe hfs-* *.log logs 'bun/*'"
   },
   "engines": {
     "node": ">=19.6.0"

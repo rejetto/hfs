@@ -1,5 +1,6 @@
 // This file is part of HFS - Copyright 2021-2023, Massimo Melina <a@rejetto.com> - License https://www.gnu.org/licenses/gpl-3.0.txt
 
+import { srcDir } from './serverModules'
 import events from './events'
 import {
     httpString, httpStream, unzip, debounceAsync, retry, popKey, onlyTruthy, waitFor, HOUR, DAY, tryJson
@@ -248,7 +249,7 @@ const CENTRAL_CACHE_KEY = 'cachedCentralInfo'
 export let blacklistedInstalledPlugins: string[] = []
 // centralized hosted information, to be used as little as possible
 const FN = 'central.json'
-const builtInJson = fs.readFileSync(join(__dirname, '..', FN), 'utf8')
+const builtInJson = fs.readFileSync(join(srcDir, '..', FN), 'utf8')
 const branch = RUNNING_BETA ? VERSION.split('.')[1] : 'main'
 export const getProjectInfo = debounceAsync(async () => {
     const txt = argv.central === false ? builtInJson

@@ -1,5 +1,6 @@
 // This file is part of HFS - Copyright 2021-2023, Massimo Melina <a@rejetto.com> - License https://www.gnu.org/licenses/gpl-3.0.txt
 
+import { srcDir } from './serverModules'
 import Koa from 'koa'
 import {
     API_VERSION, HTTP_FORBIDDEN, MIME_AUTO, FRONTEND_URI, HTTP_METHOD_NOT_ALLOWED, HTTP_NO_CONTENT, HTTP_NOT_FOUND,
@@ -38,7 +39,7 @@ frontendOptions[CFG.menu_at_top].sub((v, { version, set }) => {
 
 function serveStatic(uri: string): Koa.Middleware {
     const folder = (DEV ? 'dist/' : '') + uri.slice(2,-1)
-    const root = join(__dirname, '..', folder)
+    const root = join(srcDir, '..', folder)
     prewarmGuiAssets(root)  // keep pkg snapshot files in memory before the reported runtime access loss can happen
         .catch(e => console.error(`GUI asset prewarm failed: ${e?.code || e}`))
     return async ctx => {

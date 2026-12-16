@@ -3,7 +3,7 @@
 
 import Koa from 'koa'
 import mount from 'koa-mount'
-import './consoleLog' // capture startup messages before the WebSocket module loads const on Bun
+import './consoleLog'
 import { apiWebSocketMiddleware } from './apiWebSocket'
 import { apiMiddleware } from './apiMiddleware'
 import { API_URI, DEV, VERSION } from './const'

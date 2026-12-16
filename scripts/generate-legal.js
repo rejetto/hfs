@@ -67,7 +67,10 @@ https://github.com/rejetto/hfs/tree/v${pkg.version}
 Exact JavaScript dependency source archives:
 ${dependencySources.join('\n')}
 
-The executable embeds Node.js ${nodeVersion}, whose source is available at:
+For executables built with Bun, see BUN-NOTICES.txt in the archive for the
+runtime version, source and build instructions.
+
+Executables built with pkg embed Node.js ${nodeVersion}, whose source is available at:
 https://github.com/nodejs/node/tree/${nodeVersion}
 
 Node.js is patched by @yao-pkg/pkg-fetch ${pkgFetch.version}. Its source and the

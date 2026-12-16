@@ -1,14 +1,10 @@
 import Koa from 'koa'
 import { IncomingMessage, ServerResponse } from 'node:http'
 import { Duplex, Readable, Writable } from 'node:stream'
-import { dirname } from 'node:path'
+import { WebSocketServer } from './serverModules'
 import { urlHasHost } from './cross'
 
 const upgrades = new WeakMap<IncomingMessage, { head: Buffer, response: ServerResponse }>()
-// Bun's built-in ws drops Set-Cookie and rejects upgrades after async middleware yields to I/O
-const { WebSocketServer }: typeof import('ws') = process.versions.bun && !require('./const').IS_BINARY
-    ? require(dirname(require.resolve('ws/package.json')))
-    : require('ws')
 // clients do not send subscription data, so do not buffer large incoming messages
 const server = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: true })
 server.on('headers', (headers, req) => {

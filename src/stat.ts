@@ -1,3 +1,4 @@
+import { srcDir } from './serverModules'
 import { Worker } from 'node:worker_threads'
 import { Stats } from 'node:fs'
 import { PendingPromise, pendingPromise } from './cross'
@@ -13,7 +14,7 @@ export function getStatWorker(key: string) {
     const existing = pool.get(key)
     if (existing)
         return existing
-    const worker = new Worker(__dirname + '/statWorker.js')
+    const worker = new Worker(srcDir + '/statWorker.js')
     worker.unref()
     const requests = new Map<string, PendingPromise<Stats>>()
     worker.on('message', (msg: any) => { // request finished, good or bad
