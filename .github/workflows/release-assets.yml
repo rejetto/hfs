@@ -3,6 +3,15 @@ name: release-assets
 on:
   workflow_dispatch:
     inputs:
+      packager:
+        description: 'Executable packager'
+        type: choice
+        options: [pkg, bun]
+        default: pkg
+      include_unix:
+        description: 'Also build Linux and macOS (four extra jobs)'
+        type: boolean
+        default: false
       tag:
         description: 'Release tag (optional, defaults to v + package.json version)'
         required: false
@@ -19,6 +28,7 @@ on:
 
 env:
   NODE_VERSION: '24'
+  BUN_VERSION: '1.5.0'
 
 jobs:
   windows:
@@ -32,13 +42,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
-      - name: Resolve Windows pkg target
+      - name: Resolve release version and Windows target
         id: pkg_target
         shell: pwsh
+        env:
+          PACKAGER: ${{ inputs.packager }}
         run: |
           # keep workflow and package.json aligned by deriving the Windows pkg target from a single source of truth
           $pkg = Get-Content package.json -Raw | ConvertFrom-Json
           "version=$($pkg.version)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          if ($env:PACKAGER -eq 'bun') { exit 0 }
           $target = @($pkg.pkg.targets) | Where-Object { $_ -match '-win-x64$' } | Select-Object -First 1
           if (-not $target) {
             throw "No Windows pkg target (-win-x64) found in package.json"
@@ -66,7 +79,23 @@ jobs:
       - name: Prepare dist dependencies
         run: npm run dist-modules
 
-      - name: Build Windows binary
+      - name: Set up Bun
+        if: inputs.packager == 'bun'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Build and test Windows binary with Bun
+        if: inputs.packager == 'bun'
+        run: |
+          npm run dist-bin-bun -- windows-x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run test-bun-bin
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item dist/bun/windows-x64/hfs.exe dist/hfs.exe
+
+      - name: Build Windows binary with pkg
+        if: inputs.packager != 'bun'
         run: |
           cd dist
           npx pkg . --public -C gzip -t ${{ steps.pkg_target.outputs.target }}
@@ -102,13 +131,13 @@ jobs:
         shell: pwsh
         run: |
           $version = node -p "require('./package.json').version"
-          $target = "dist/hfs-windows-x64-$version.zip"
+          # keep unsigned local build archives out of the release artifact
+          New-Item -ItemType Directory -Force -Path dist/signed | Out-Null
+          $target = "dist/signed/hfs-windows-x64-$version.zip"
           $outputDir = 'dist/signpath-output'
           $zip = Get-ChildItem -Path $outputDir -Filter *.zip -Recurse | Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if ($zip) {
-            if ((Resolve-Path $target).Path -ne $zip.FullName) {
-              Copy-Item $zip.FullName $target -Force
-            }
+            Copy-Item $zip.FullName $target -Force
             exit 0
           }
           $items = Get-ChildItem -Path $outputDir
@@ -119,168 +148,75 @@ jobs:
           }
           Compress-Archive -Path "$outputDir/*" -DestinationPath $target -Force
 
+      - name: Verify Authenticode and run the signed Bun package
+        if: inputs.packager == 'bun'
+        shell: pwsh
+        run: |
+          $archive = (Get-Item dist/signed/hfs-windows-x64-*.zip).FullName
+          Compress-Archive -Path dist/bun/windows-x64/*.txt -DestinationPath $archive -Update
+          $env:HFS_PACKAGE_DIR = "$env:RUNNER_TEMP/signed"
+          Expand-Archive $archive $env:HFS_PACKAGE_DIR
+          $signature = Get-AuthenticodeSignature "$env:HFS_PACKAGE_DIR/hfs.exe"
+          if ($signature.Status -ne 'Valid') { throw $signature.StatusMessage }
+          npm run test-bun-bin
+
       - name: Upload signed package
         uses: actions/upload-artifact@v6
         with:
           name: release-assets-windows
-          path: dist/hfs-windows-x64-*.zip
+          path: dist/signed/hfs-windows-x64-*.zip
+          if-no-files-found: error
 
-  linux:
-    if: false  # all disabled but windows to reduce CI credits consumption
-    runs-on: ubuntu-latest
+  unix:
+    if: inputs.include_unix
     needs: windows
+    strategy:
+      matrix:
+        include:
+          - { target: linux-x64, runner: ubuntu-latest, script: dist-bin-linux }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm, script: dist-bin-linux-arm }
+          - { target: mac-x64, runner: macos-15-intel, script: dist-bin-mac }
+          - { target: mac-arm64, runner: macos-15, script: dist-bin-mac-arm }
+    runs-on: ${{ matrix.runner }}
     permissions:
-      actions: write
       contents: read
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - run: npm ci
+      - run: npm run build-all
+      - run: npm run dist-modules
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Set up Bun
+        if: inputs.packager == 'bun'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
 
-      - name: Build server and UIs
+      - name: Build and test Bun package
+        if: inputs.packager == 'bun'
         run: |
-          npm run build-server
-          npm run build-frontend
-          npm run build-admin
+          npm run dist-bin-bun -- ${{ matrix.target }}
+          npm run test-bun-bin
 
-      - name: Prepare dist dependencies
-        run: npm run dist-modules
+      - name: Build with pkg
+        if: inputs.packager != 'bun'
+        run: npm run ${{ matrix.script }}
 
-      - name: Build Linux binary
-        run: npm run dist-bin-linux
-
-      - name: Upload Linux package
-        uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v6
         with:
-          name: release-assets-linux
-          path: dist/hfs-linux-x64-*.zip
-
-  linux_arm:
-    if: false
-    runs-on: ubuntu-latest
-    needs: windows
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build server and UIs
-        run: |
-          npm run build-server
-          npm run build-frontend
-          npm run build-admin
-
-      - name: Prepare dist dependencies
-        run: npm run dist-modules
-
-      - name: Build Linux arm64 binary
-        run: npm run dist-bin-linux-arm
-
-      - name: Upload Linux arm64 package
-        uses: actions/upload-artifact@v6
-        with:
-          name: release-assets-linux-arm64
-          path: dist/hfs-linux-arm64-*.zip
-
-  mac_x64:
-    if: false
-    runs-on: macos-15-intel
-    needs: windows
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build server and UIs
-        run: |
-          npm run build-server
-          npm run build-frontend
-          npm run build-admin
-
-      - name: Prepare dist dependencies
-        run: npm run dist-modules
-
-      - name: Build macOS x64 binary
-        run: npm run dist-bin-mac
-
-      - name: Upload macOS x64 package
-        uses: actions/upload-artifact@v6
-        with:
-          name: release-assets-mac-x64
-          path: dist/hfs-mac-x64-*.zip
-
-  mac_arm:
-    if: false
-    runs-on: macos-14
-    needs: windows
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build server and UIs
-        run: |
-          npm run build-server
-          npm run build-frontend
-          npm run build-admin
-
-      - name: Prepare dist dependencies
-        run: npm run dist-modules
-
-      - name: Build macOS arm64 binary
-        run: npm run dist-bin-mac-arm
-
-      - name: Upload macOS arm64 package
-        uses: actions/upload-artifact@v6
-        with:
-          name: release-assets-mac-arm
-          path: dist/hfs-mac-arm64-*.zip
+          name: release-assets-${{ matrix.target }}
+          path: dist/hfs-${{ matrix.target }}-*.zip
+          if-no-files-found: error
 
   release:
     runs-on: ubuntu-latest
-    needs:
-      - windows
+    needs: [windows, unix]
+    # a skipped Unix job is expected for Windows-only releases
+    if: ${{ !cancelled() && needs.windows.result == 'success' && (!inputs.include_unix || needs.unix.result == 'success') }}
     permissions:
       contents: write
     steps:

@@ -9,6 +9,28 @@ At this stage you have a javascript output. For binary files you'll also have to
 
 To run the built server with Bun, use `bun dist/src/start.js`. This entry point keeps Bun from calling `Bun.serve()` on the server exports.
 
+## Standalone executables
+
+The default packager is `pkg`. To build and test the current platform with Bun 1.5.0, run these commands after `npm run build-all`.
+
+```sh
+npm run dist-modules
+npm run dist-bin-bun
+npm run test-bun-bin
+```
+
+The test runs a temporary copy of `dist/bun/<target>`. Set `HFS_PACKAGE_DIR` to test a package extracted elsewhere. Keep the editable `plugins` folder and notices beside the executable.
+
+Use `npm run dist-bin-bun -- linux-x64` to select a target. The other targets are `linux-arm64`, `windows-x64`, `mac-x64` and `mac-arm64`. Build both Mac targets on macOS for ad hoc signing.
+
+Bun trims the runtime for every target. Native builds also use ahead-of-time compilation (AOT). Bun cannot cross-compile AOT code, so builds for a different OS or architecture use JIT. The release workflow builds each target on a matching runner for AOT.
+
+On a Mac, `HFS_PACKAGER=bun npm run dist` builds all five ZIPs in `dist/` with the usual checks. Both packagers use the same ZIP names. Save the previous ZIP elsewhere before rebuilding the same version.
+
+The `release-assets` workflow defaults to Windows with `pkg`. Select `bun` to test HFS before signing and verify Authenticode and startup again after signing. Enable `include_unix` to add four Linux and macOS jobs to the draft release. Local Windows builds are unsigned.
+
+To test upgrades, run `node scripts/test-binary-update.mjs previous.zip new.zip` with two trusted archives for the same platform. The test serves the new ZIP on loopback, requests the update and rollback through the Admin API, and checks the executable hashes and HTTP responses. It restarts HFS like a service supervisor.
+
 ## Troubleshooting
 
 - If you get error "Rollup failed to resolve import "@mui/icons-material/..."
