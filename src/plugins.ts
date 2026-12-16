@@ -592,6 +592,7 @@ function watchPlugin(id: string, folder: string) {
     let lifecycle = Promise.resolve()
     let directoryIdentity: string | undefined
     let unwatch: (() => void) | undefined
+    let unwatchIcons: (() => void) | undefined
     // entrypoint and helper saves share a debounce so an editor's burst causes one reload
     const reload = debounceAsync(
         () => runSerially(() => unwatch && isPluginEnabled(id, true) ? start() : undefined)
@@ -620,9 +621,15 @@ function watchPlugin(id: string, folder: string) {
         }), error => { console.warn('Cannot watch plugin helpers', id, String(error)) })
         const entry = watchLoad(module, onSource)
         unwatch = () => {
+            stopWatchingIcons() // when icons/ is absent its watcher shares the plugin directory handle on Bun for Windows
             entry.unwatch()
             sources?.close()
         }
+    }
+
+    function stopWatchingIcons() {
+        unwatchIcons?.()
+        unwatchIcons = undefined
     }
 
     function close() {
@@ -756,9 +763,9 @@ function watchPlugin(id: string, folder: string) {
             pluginData.getCustomHtml = () =>
                 Object.assign(Object.fromEntries(sections), callable(pluginData.customHtml) || {})
 
-            const unwatchIcons = watchIconsFolder(folder, v => plugin.icons = v)
+            unwatchIcons = watchIconsFolder(folder, v => plugin.icons = v)
             const plugin = new Plugin(id, folder, pluginData, async reloading => {
-                unwatchIcons()
+                stopWatchingIcons()
                 unwatch()
                 await unloadResources()
                 if (!reloading)
