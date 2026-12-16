@@ -19,8 +19,7 @@ export class Connection {
     private _cachedIp?: string
     [rest:symbol]: any // let other modules add extra data, but using symbols to avoid name collision
 
-    // the sockets we collect are the plain ones, as soon as the tcp layer is connected
-    constructor(public readonly socket: Socket) {
+    constructor(public readonly socket: Socket, public readonly secure = false) {
         // Bun clears remotePort on close, but Admin still needs it to remove only this connection
         this.remotePort = socket.remotePort
         all.push(this)
@@ -38,20 +37,16 @@ export class Connection {
         }
         return this.ctx?.ip || (this._cachedIp ??= normalizeIp(this.socket.remoteAddress||''))
     }
-
-    get secure() {
-        return (this.socket as any).server.cert > ''
-    }
 }
 
 const all: Connection[] = []
 
-export function newConnection(socket: Socket) {
+export function newConnection(socket: Socket, secure = false) {
     const ip = normalizeIp(socket.remoteAddress || '')
     const res = events.emit('newSocket', { socket, ip })
     const msg = res?.isDefaultPrevented() ? 'plugin (newSocket)' : res?.find(_.isString)
     if (!msg)
-        return new Connection(socket)
+        return new Connection(socket, secure)
     disconnect(socket, msg)
 }
 

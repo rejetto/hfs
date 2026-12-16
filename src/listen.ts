@@ -29,6 +29,7 @@ import { onProcessExit } from './first'
 import { fileAttrDb } from './fileAttr'
 import { uploadOwners } from './uploadOwners'
 import { sessionStampsReady } from './sessionStamp'
+import { totalGot } from './throttler'
 
 interface ServerExtra { name: string, error?: string, busy?: Promise<string> }
 let httpSrv: undefined | http.Server & ServerExtra
@@ -58,6 +59,15 @@ export function getHttpsWorkingPort() {
 const commonServerOptions: http.ServerOptions = {
     requestTimeout: 0, // disable timeout on long uploads
     maxHeaderSize: 32768, // allow a larger header for a larger list in ?get=zip
+}
+if (process.versions.bun) {
+    // Bun only exposes the request body here. A data listener would consume uploads before authentication
+    commonServerOptions.IncomingMessage = class extends http.IncomingMessage {
+        override push(chunk: Buffer | null) {
+            if (chunk) totalGot.set(x => x + chunk.length)
+            return super.push(chunk)
+        }
+    }
 }
 // these are properties that can be assigned to the server object
 const commonServerAssign = { headersTimeout: 30_000, timeout: MINUTE } // 'headersTimeout' is not recognized by type lib, and 'timeout' is not effective when passed in parameters
@@ -175,7 +185,8 @@ const considerHttps = debounceAsync(async () => {
         return
     }
     httpsSrv.on('upgrade', handleApiUpgrade)
-    httpsSrv.on('connection', newConnection) // this event is emitted as soon as the tcp layer is connected
+    // Node exposes the underlying TCP socket, Bun exposes the TLS socket after the handshake
+    httpsSrv.on('connection', socket => newConnection(socket, true))
     httpsSrv.on('secureConnection', (socket: TLSSocket) => { // emitted when the TLS layer is connected
         for (const c of getConnections()) // TLSSocket shares the same ip:port, so we can find its matching Connection
             if (socket.remoteAddress === c.socket.remoteAddress

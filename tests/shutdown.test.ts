@@ -155,7 +155,7 @@ test('shutdown: quit closes HTTPS sockets before their TLS handshake', { timeout
     socket.on('error', () => {}) // shutdown deliberately resets the connection
     t.after(() => socket.destroy())
     await once(socket, 'connect')
-    // Bun's HTTPS server emits connection only after a request, so observe shutdown from the client too
+    // Bun emits connection only after the TLS handshake, which this client never starts
     if (!/\bBun \d+\./.test(output))
         await until(() => output.includes('Test TCP accepted'))
     assert.equal(socket.destroyed, false)

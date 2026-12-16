@@ -72,13 +72,18 @@ exports.customRest = {
         await delay(50)
     }
     assert(origin, output)
+    const loginBody = JSON.stringify({ username: 'admin', password: 'test-secret' })
     const login = await fetch(origin + '/~/api/login', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-hfs-anti-csrf': '1' },
-        body: JSON.stringify({ username: 'admin', password: 'test-secret' }),
+        body: loginBody,
     })
     assert.equal(login.status, 200, await login.text())
     const cookie = login.headers.getSetCookie().map(x => x.split(';')[0]).join('; ')
     assert(cookie)
+
+    const stats = subscribe<{ sent_got: [number, number, string] }>('get_connection_stats', cookie)
+    assert((await stats.first).sent_got[1] >= Buffer.byteLength(loginBody), 'incoming traffic must include the login body')
+    stats.ws.close()
 
     const denied = subscribe('get_plugins')
     assert((await denied.first).some((x: unknown[]) => x[0] === LIST.error && x[1] === 401))
@@ -100,7 +105,6 @@ exports.customRest = {
     assert((await list.first).some((x: unknown[]) => x[0] === '+' && (x[1] as { n: string }).n === 'è漢🙂/'))
     assert.equal((await listClosed)[0], 1000)
     const subscriptions = Array.from({ length: 8 }, (_, i) => subscribe('get_notifications?channel=' + i))
-    const [notification] = await once(subscriptions[0]!.ws, 'upgrade')
     await Promise.all(subscriptions.map(x => x.first))
     const snapshot = await fetch(origin + '/~/api/get_file_list').then(r => r.json()) as { list: unknown[] }
     assert.equal(snapshot.list.length, 1)
@@ -116,17 +120,21 @@ exports.customRest = {
     const sse = await fetch(origin + '/~/api/get_file_list', { headers: { Accept: 'text/event-stream' } })
     assert.match(sse.headers.get('content-type')!, /text\/event-stream/)
     assert.match(await sse.text(), /data:.*è漢🙂/)
-    // removing by IP alone would hide the other seven connections from Admin
-    const monitor = subscribe('get_connections', cookie)
+    // removing by IP alone would hide the other connections from Admin
+    const tlsNotification = subscribe('get_notifications?channel=secure', '', secureOrigin)
+    const [notification] = await once(tlsNotification.ws, 'upgrade')
+    await tlsNotification.first
+    const monitor = subscribe<[string, { port: number, secure?: boolean }][]>('get_connections', cookie)
     const connections = await monitor.first
     const port = notification.socket.localPort
-    assert(port && connections.some(([op, row]) => op === LIST.add && (row as { port: number }).port === port))
+    assert(port && connections.some(([op, row]) => op === LIST.add && row.port === port && row.secure),
+        'Admin must identify the HTTPS connection')
     const removed: number[] = []
     monitor.ws.on('message', data => {
         for (const [op, row] of JSON.parse(String(data)))
             if (op === LIST.remove) removed.push(row.port)
     })
-    subscriptions[0]!.ws.close()
+    tlsNotification.ws.close()
     assert(await waitFor(() => removed.includes(port), { timeout: 2000 }), JSON.stringify(removed))
     monitor.ws.close()
     const roots = await fetch(origin + '/~/api/set_config', {
@@ -175,10 +183,12 @@ exports.customRest = {
     assert.deepEqual(output.match(/Server error|Uncaught/g), ['Server error'], output)
     assert.match(output, /Server error[\s\S]*error: expected source failure/i)
 
-    function subscribe(command: string, cookie='') {
-        const ws = new WebSocket(origin.replace('http:', 'ws:') + '/~/api/' + command, { origin, headers: { Cookie: cookie } })
+    function subscribe<T = unknown[][]>(command: string, cookie='', base=origin) {
+        const ws = new WebSocket(base.replace(/^http/, 'ws') + '/~/api/' + command, {
+            origin: base, headers: { Cookie: cookie }, rejectUnauthorized: false,
+        })
         sockets.push(ws)
-        const first = once(ws, 'message').then(([data]) => JSON.parse(String(data)) as unknown[][])
+        const first = once(ws, 'message').then(([data]) => JSON.parse(String(data)) as T)
         return { ws, first }
     }
 })
