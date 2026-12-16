@@ -71,13 +71,14 @@ const considerHttp = debounceAsync(async () => {
     const host = listenInterface.get()
     const port = portCfg.get()
     if (port === PORT_DISABLED) return
+    // even the temporary IPv4 listener in startServer can receive requests
+    httpSrv.on('connection', newConnection)
     if (!await startServer(httpSrv, { port, host }))
         if (port !== 80)
             return consoleHint(`try specifying a different port, enter this command: config ${portCfg.key()} 1080`)
         else if (!await startServer(httpSrv, { port: 8080, host }))
             return
     httpSrv.on('upgrade', handleApiUpgrade)
-    httpSrv.on('connection', newConnection)
     printUrls(httpSrv.name)
     if (openBrowserAtStart.get() && !argv.updated && openOnce) {
         openOnce = false
