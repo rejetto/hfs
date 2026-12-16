@@ -7,6 +7,8 @@ This file is mostly aimed to developers.
 
 At this stage you have a javascript output. For binary files you'll also have to `npm run dist-bin`.
 
+To run the built server with Bun, use `bun dist/src/start.js`. This entry point keeps Bun from calling `Bun.serve()` on the server exports.
+
 ## Troubleshooting
 
 - If you get error "Rollup failed to resolve import "@mui/icons-material/..."
