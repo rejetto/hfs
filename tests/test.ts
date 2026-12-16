@@ -4814,6 +4814,8 @@ describe('after-login', () => {
                 throw Error('first long-name upload did not start')
             await reqUpload(secondUri, 409, 'replacement', undefined, 0, ownerReq)()
             await first
+            await req(firstUri, { status: 200, cb: data => data === BIG_CONTENT }, ownerReq)()
+            await req(firstUri, 200, { ...ownerReq, method: 'DELETE' })()
         }
         finally {
             await reqApi('del_vfs', { uris: [UPLOAD_ROOT + nodeName] }, 200, ownerReq)().catch(() => {})

@@ -10,7 +10,7 @@ import { ApiError, ApiHandlers } from './apiMiddleware'
 import { dirname, join, resolve } from 'path'
 import {
     enforceFinal, enforceStarting, hasFinalSlash, isDirectory, isValidFileName, isWindowsDrive, makeMatcher, pathDecode, pathEncode, PERM_KEYS,
-    VFS_STORED_KEYS, statWithTimeout, VfsNodeAdminSend, normalizeVfsPath, apiAssertTypes
+    VFS_STORED_KEYS, statWithTimeout, VfsNodeAdminSend, normalizeVfsPath, apiAssertTypes, fsPath
 } from './misc'
 import {
     IS_WINDOWS, HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_SERVER_ERROR, HTTP_CONFLICT, HTTP_NOT_ACCEPTABLE,
@@ -197,7 +197,7 @@ export default {
     },
 
     async mkdir({ path }) {
-        await mkdir(path, { recursive: true })
+        await mkdir(fsPath(path), { recursive: true })
         invalidateDirectoryCache(path)
         return {}
     },

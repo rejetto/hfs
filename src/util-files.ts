@@ -17,9 +17,16 @@ import { warnIfUnicodePathError } from './filePathErrors'
 const fileTimeout = defineConfig(CFG.file_timeout, 3, x => x * 1000)
 // a smart (and a bit arbitrary) way to decide if we need the stat-workers functionality. Without it, we may be a bit faster. We'll see with experience if we need a dedicated configuration.
 const disableStatWorkers = Number(process.env.UV_THREADPOOL_SIZE) >= 10
+const resolveRelativePaths = IS_WINDOWS && Boolean(process.versions.bun)
+
+// Bun on Windows mishandles relative paths in recursive mkdir/rm and long relative paths in stat/open
+export function fsPath(path: string) {
+    return resolveRelativePaths && path && !win32.isAbsolute(path) ? win32.resolve(path) : path
+}
 
 // some paths (mostly offline networked ones) can take 20+ seconds to fail
 export async function statWithTimeout(path: string, mode: 'stat' | 'lstat' = 'stat') {
+    path = fsPath(path)
     // with just 4 requests we saturate the default UV_THREADPOOL_SIZE, blocking even local fs operations, so we move all UNC requests to worker threads
     const workerKey = !disableStatWorkers && IS_WINDOWS && getUncHost(path) // pool requests by server name
     const op = mode === 'lstat' ? lstat(path) : workerKey ? getStatWorker(workerKey)(path) : stat(path)
@@ -157,7 +164,7 @@ export async function ensureParentFolder(path: string, dirnameIt=true) {
         path = dirname(path)
     if (isWindowsDrive(path)) return
     try {
-        await mkdir(path, { recursive: true })
+        await mkdir(fsPath(path), { recursive: true })
         return true
     }
     catch {
@@ -166,6 +173,7 @@ export async function ensureParentFolder(path: string, dirnameIt=true) {
 }
 
 export function createFileWithPath(path: string, options?: Parameters<typeof createWriteStream>[1]) {
+    path = fsPath(path)
     const folder = dirname(path)
     if (!isWindowsDrive(folder)) // can't use prepareFolder because it's async
         try { mkdirSync(folder, { recursive: true }) }
@@ -176,6 +184,7 @@ export function createFileWithPath(path: string, options?: Parameters<typeof cre
 }
 
 export async function createSafeWriteStream(path: string, options?: Parameters<typeof createWriteStream>[1]) {
+    path = fsPath(path)
     await ensureParentFolder(path)
     return new Promise<ReturnType<typeof createWriteStream>>((resolve, reject) => {
         const first = createWriteStream(path, options)

@@ -10,7 +10,7 @@ import { basename, dirname, extname, join, posix, resolve, toNamespacedPath } fr
 import fs from 'fs'
 import {
     isValidFileName, loadFileAttr, pendingPromise, storeFileAttr, try_, createStreamLimiter, pathEncode,
-    CFG, enforceFinal, moveStoredFileAttrs, Timeout, waitFor, apiAssertTypes,
+    CFG, enforceFinal, fsPath, moveStoredFileAttrs, Timeout, waitFor, apiAssertTypes,
 } from './misc'
 import { defineConfig } from './config'
 import { getDiskSpaceSync } from './util-os'
@@ -99,7 +99,7 @@ function fillUploadMeta(path: string, ctx: Koa.Context, completed=false) {
 }
 
 export function getUploadTempFor(fullPath: string) {
-    return join(dirname(fullPath), UPLOAD_TEMP_PREFIX + basename(fullPath).slice(-200))
+    return fsPath(join(dirname(fullPath), UPLOAD_TEMP_PREFIX + basename(fullPath).slice(-200)))
 }
 
 const diskSpaceCache = expiringCache<ReturnType<typeof getDiskSpaceSync>>(3_000) // invalidate shortly
@@ -138,7 +138,7 @@ export async function keepUploadAlive({ id }: { id: string }, ctx: Koa.Context) 
 }
 
 export function isUploading(path: string) {
-    const key = normalizeFilename(path)
+    const key = normalizeFilename(fsPath(path))
     return basename(path).startsWith(UPLOAD_TEMP_PREFIX)
         || uploadingFiles.has(key)
         || uploadingFiles.has(normalizeFilename(getUploadTempFor(path))) // active uploads are keyed by their temporary file
@@ -146,7 +146,7 @@ export function isUploading(path: string) {
 }
 
 export async function whileUploadMetaPending<T>(path: string, cb: () => Promise<T>) {
-    const key = normalizeFilename(path)
+    const key = normalizeFilename(fsPath(path))
     uploadMetaPending.add(key)
     try { return await cb() }
     finally { uploadMetaPending.delete(key) }
@@ -160,7 +160,7 @@ export async function uploadWriter(base: VfsNodeWithPath, baseUri: string, filen
         return fail(HTTP_FOOL)
     if (statusCodeForMissingPerm(base, 'can_upload', ctx))
         return fail()
-    const fullPath = join(base.source!, filename)
+    const fullPath = fsPath(join(base.source!, filename))
     const tempName = getUploadTempFor(fullPath)
     const vfsUri = enforceFinal('/', base.vfsPath || baseUri) + pathEncode(getVirtualName(filename, base, fullPath))
     const target = await getWebdavLockTarget(vfsUri, fullPath)

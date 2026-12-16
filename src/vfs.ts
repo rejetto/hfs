@@ -3,7 +3,7 @@
 import fs from 'fs/promises'
 import { basename, dirname, extname, join, resolve, sep, toNamespacedPath } from 'path'
 import {
-    CFG, type DirectoryCache, setHidden, onlyTruthy, isValidFileName, throw_, VfsPerms, WhoVfs, debounceAsync, pathEncode,
+    CFG, type DirectoryCache, setHidden, onlyTruthy, isValidFileName, throw_, VfsPerms, WhoVfs, debounceAsync, pathEncode, fsPath,
     isWhoObject, WHO_ANY_ACCOUNT, WHO_ADMIN, defaultPerms, PERM_KEYS, HTTP_SERVER_ERROR, try_, matches, Promisable,
     statWithTimeout, safeDecodeURIComponent, getUncHost, Who, enforceFinal, hasFinalSlash, normalizeFilenameForPlatform, pendingPromise, PendingPromise,
 } from './misc'
@@ -64,6 +64,9 @@ export interface VfsNodeWithPath extends VfsNode {
 }
 
 function setVfsPath(node: VfsNode, vfsPath: string, parent?: VfsNodeWithPath) {
+    // only resolve temporary nodes so relative sources stay relative in the saved configuration
+    if (IS_WINDOWS && parent && node.source)
+        node.source = fsPath(node.source)
     return setHidden(node, { // setHidden because we don't want to persist vfsPath
         vfsPath: enforceFinal('/', parent?.vfsPath) + pathEncode(vfsPath)
     }) as VfsNodeWithPath

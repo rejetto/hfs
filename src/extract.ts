@@ -8,7 +8,7 @@ import Koa from 'koa'
 import unzipper from 'unzipper'
 import { ApiError, ApiHandlers } from './apiMiddleware'
 import { HTTP_BAD_REQUEST, HTTP_CONFLICT, HTTP_FORBIDDEN, HTTP_INSUFFICIENT_STORAGE, HTTP_NOT_FOUND, UPLOAD_TEMP_PREFIX, ExtractionJob } from './cross-const'
-import { hasDirTraversal, unzip } from './util-files'
+import { fsPath, hasDirTraversal, unzip } from './util-files'
 import { applyParentToChild, getNodeByName, getVirtualName, hasPermission, nodeIsFolder, normalizeFilename, statusCodeForMissingPerm, urlToNode, VfsNodeWithPath } from './vfs'
 import { apiAssertTypes } from './misc'
 import { getCurrentUsername } from './auth'
@@ -110,7 +110,7 @@ export const extractionApis: ApiHandlers = {
             let remainingSize = 0
             console.debug("Extraction started:", source, "->", destination.source)
             try {
-                await mkdir(destination.source!, { recursive: true })
+                await mkdir(fsPath(destination.source!), { recursive: true })
                 invalidateDirectoryCache(destination.source!)
                 await extractor!(source, {
                     space(size) { remainingSize = size; checkSpace(size) },
@@ -126,7 +126,8 @@ export const extractionApis: ApiHandlers = {
                             lastFolder = folderName
                         }
                         const filename = posix.basename(name)
-                        const target = join(folder.source!, filename)
+                        const dir = fsPath(folder.source!)
+                        const target = join(dir, filename)
                         const node = await getNodeByName(getVirtualName(filename, folder, target), folder)
                         if (!node?.source || relative(target, node.source) !== '')
                             throw new ApiError(HTTP_FORBIDDEN, "Destination does not match the shared path")
@@ -139,10 +140,10 @@ export const extractionApis: ApiHandlers = {
                         }
                         // streaming ZIPs can omit local sizes, so reserve the remaining admitted total in that case
                         checkSpace(size || remainingSize)
-                        await mkdir(folder.source!, { recursive: true })
+                        await mkdir(dir, { recursive: true })
                         invalidateDirectoryCache(folder.source!)
                         // each job writes to its own sibling, preserving the old file on failure and allowing atomic replacement
-                        const temp = join(folder.source!, `${UPLOAD_TEMP_PREFIX}extract-${randomUUID()}`)
+                        const temp = join(dir, `${UPLOAD_TEMP_PREFIX}extract-${randomUUID()}`)
                         try {
                             await pipeline(stream, new Transform({
                                 transform(chunk, _encoding, callback) {
