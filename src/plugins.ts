@@ -41,6 +41,7 @@ import { getCurrentUsername } from './auth'
 import { CustomizedIcons, watchIconsFolder } from './icons'
 import { getServerStatus } from './listen'
 import { parseServerCode } from './serverCode'
+import pluginRequire = require('./pluginRequire')
 
 export const PATH = 'plugins'
 export const DISABLING_SUFFIX = '-disabled'
@@ -181,7 +182,7 @@ async function initPlugin(pl: any, morePassedToInit?: { id: string } & Dict, onI
         }
     })))
     const res = await callAsPromise(() => pl.init?.({
-        Const, require,
+        Const, require: pluginRequire,
         // intercept all subscriptions, so to be able to undo them on unload
         events: controlledEvents,
         log: console.log,
@@ -474,7 +475,7 @@ defineConfig(CFG.server_code, '').sub(async text => {
     const asPlugins = await Promise.all(parseServerCode(text).map(async ({ name, code }, i) => {
         const res: any = {}
         try {
-            new Function('exports,require', code)(res, require) // parse
+            new Function('exports,require', code)(res, pluginRequire) // parse
             await initPlugin(res)
             res.getCustomHtml = () => callable(res.customHtml) || {}
             // server-code sections can share or omit names, so include the index to keep internal plugin ids unique

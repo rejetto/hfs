@@ -2,6 +2,11 @@ name: signpath-windows
 
 on:
   workflow_dispatch:
+    inputs:
+      verify_bun:
+        description: 'Build and verify Bun on Windows without publishing the signed package'
+        type: boolean
+        default: false
 
 jobs:
   build-sign:
@@ -15,7 +20,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      - name: Setup Bun
+        if: inputs.verify_bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.0'
+
       - name: Resolve Windows pkg target
+        if: ${{ !inputs.verify_bun }}
         id: pkg_target
         shell: pwsh
         run: |
@@ -48,7 +60,14 @@ jobs:
       - name: Prepare dist dependencies
         run: npm run dist-modules
 
+      - name: Build Windows binary with Bun
+        if: inputs.verify_bun
+        run: |
+          bun scripts/build-bun.mjs
+          Copy-Item dist/bun/hfs.exe dist/hfs.exe
+
       - name: Build Windows binary
+        if: ${{ !inputs.verify_bun }}
         run: |
           cd dist
           npx pkg . --public -C gzip -t ${{ steps.pkg_target.outputs.target }}
@@ -60,6 +79,12 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist/signpath | Out-Null
           Copy-Item dist/hfs.exe dist/signpath/hfs.exe -Force
           Copy-Item dist/plugins dist/signpath/plugins -Recurse -Force
+
+      - name: Test unsigned Bun executable
+        if: inputs.verify_bun
+        run: |
+          Copy-Item dist/signpath "$env:RUNNER_TEMP/unsigned" -Recurse
+          node scripts/test-bun-exe.mjs "$env:RUNNER_TEMP/unsigned"
 
       - name: Upload unsigned artifact
         id: upload_unsigned
@@ -97,7 +122,17 @@ jobs:
           }
           Compress-Archive -Path "$outputDir/*" -DestinationPath 'dist/hfs-windows-x64-signed.zip' -Force
 
+      - name: Verify Authenticode and run signed Bun executable
+        if: inputs.verify_bun
+        run: |
+          Expand-Archive dist/hfs-windows-x64-signed.zip "$env:RUNNER_TEMP/signed"
+          $signature = Get-AuthenticodeSignature "$env:RUNNER_TEMP/signed/hfs.exe"
+          $signature | Format-List Status,StatusMessage,SignerCertificate,TimeStamperCertificate
+          if ($signature.Status -ne 'Valid') { throw "Invalid Authenticode signature" }
+          node scripts/test-bun-exe.mjs "$env:RUNNER_TEMP/signed"
+
       - name: Upload signed package
+        if: ${{ !inputs.verify_bun }}
         uses: actions/upload-artifact@v6
         with:
           name: hfs-windows-signed
