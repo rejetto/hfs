@@ -100,6 +100,9 @@ export async function zipStreamFromFolder(node: VfsNodeWithPath, ctx: Koa.Contex
         return
     if (range)
         zip.applyRange(range.start, range.end)
+    // Bun can turn a failed pipeline into an empty 200 if the ZIP fails before its first write
+    if (process.versions.bun)
+        zip.once('error', () => ctx.socket.destroy())
     ctx.req.on('close', ()=> zip.destroy())
     ctx.state.archive = 'zip'
     monitorAsDownload(ctx, size, range?.start)
