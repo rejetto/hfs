@@ -9,6 +9,7 @@ import { normalizeIp } from './cross'
 
 export class Connection {
     readonly started = new Date()
+    readonly remotePort: Socket['remotePort']
     sent = 0 // socket-scoped, not request-scoped
     got = 0
     outSpeedKb?: number
@@ -20,6 +21,8 @@ export class Connection {
 
     // the sockets we collect are the plain ones, as soon as the tcp layer is connected
     constructor(public readonly socket: Socket) {
+        // Bun clears remotePort on close, but Admin still needs it to remove only this connection
+        this.remotePort = socket.remotePort
         all.push(this)
         socket.on('close', () => {
             all.splice(all.indexOf(this), 1)

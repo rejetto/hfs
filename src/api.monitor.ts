@@ -124,7 +124,7 @@ export function inferOperation(ctx: Koa.Context) {
 function getConnAddress(conn: Connection, overrideIp?: string) {
     return {
         ip: overrideIp ?? conn.ip,
-        port: conn.socket.remotePort,
+        port: conn.remotePort,
     }
 }
 

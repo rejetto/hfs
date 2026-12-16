@@ -100,6 +100,7 @@ exports.customRest = {
     assert((await list.first).some((x: unknown[]) => x[0] === '+' && (x[1] as { n: string }).n === 'è漢🙂/'))
     assert.equal((await listClosed)[0], 1000)
     const subscriptions = Array.from({ length: 8 }, (_, i) => subscribe('get_notifications?channel=' + i))
+    const [notification] = await once(subscriptions[0]!.ws, 'upgrade')
     await Promise.all(subscriptions.map(x => x.first))
     const snapshot = await fetch(origin + '/~/api/get_file_list').then(r => r.json()) as { list: unknown[] }
     assert.equal(snapshot.list.length, 1)
@@ -115,6 +116,19 @@ exports.customRest = {
     const sse = await fetch(origin + '/~/api/get_file_list', { headers: { Accept: 'text/event-stream' } })
     assert.match(sse.headers.get('content-type')!, /text\/event-stream/)
     assert.match(await sse.text(), /data:.*è漢🙂/)
+    // removing by IP alone would hide the other seven connections from Admin
+    const monitor = subscribe('get_connections', cookie)
+    const connections = await monitor.first
+    const port = notification.socket.localPort
+    assert(port && connections.some(([op, row]) => op === LIST.add && (row as { port: number }).port === port))
+    const removed: number[] = []
+    monitor.ws.on('message', data => {
+        for (const [op, row] of JSON.parse(String(data)))
+            if (op === LIST.remove) removed.push(row.port)
+    })
+    subscriptions[0]!.ws.close()
+    assert(await waitFor(() => removed.includes(port), { timeout: 2000 }), JSON.stringify(removed))
+    monitor.ws.close()
     const roots = await fetch(origin + '/~/api/set_config', {
         method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json', 'x-hfs-anti-csrf': '1' },
         body: JSON.stringify({ values: { roots: { '*': '/è漢🙂' }, force_address: true } }),
