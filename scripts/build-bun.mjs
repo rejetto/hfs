@@ -33,7 +33,7 @@ await Bun.build({
             build.onLoad({ filter: /[/\\]src[/\\]pluginRequire\.js$/ }, () => ({
                 loader: 'js',
                 contents: `
-                    module.exports = function pluginRequire(name) {
+                    exports.pluginRequire = function pluginRequire(name) {
                         switch (name.startsWith('./') ? name.replace(/\\.js$/, '') : name) {
                             ${cases}
                             default: return require(name)

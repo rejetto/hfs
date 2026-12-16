@@ -41,7 +41,7 @@ import { getCurrentUsername } from './auth'
 import { CustomizedIcons, watchIconsFolder } from './icons'
 import { getServerStatus } from './listen'
 import { parseServerCode } from './serverCode'
-import pluginRequire = require('./pluginRequire')
+import { pluginRequire } from './pluginRequire'
 
 export const PATH = 'plugins'
 export const DISABLING_SUFFIX = '-disabled'
