@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import WebSocket from 'ws'
 import { pki } from 'node-forge'
-import { LIST } from '../src/cross'
+import { LIST, waitFor } from '../src/cross'
 
 test('HFS WebSocket APIs retain session authorization, HTTP snapshots and SSE compatibility', { timeout: 15000 }, async t => {
     const cwd = await mkdtemp(join(tmpdir(), 'hfs-websocket-'))
@@ -120,6 +120,12 @@ exports.customRest = {
     const forgedAdminPage = subscribe('get_file_list?uri=/&admin=true&_hfs_page=' + encodeURIComponent('/~/admin/'))
     const forged = await forgedAdminPage.first
     assert(!forged.some((x: unknown[]) => x[0] === '+'), 'page metadata must not grant admin access: ' + JSON.stringify(forged))
+    // the HTTP listener can be ready before the plugin has registered its custom APIs
+    assert.ok(await waitFor(async () => {
+        const response = await fetch(origin + '/~/api/get_plugins', { headers: { Cookie: cookie } })
+        const { list } = await response.json() as { list: { id: string, started: string | null }[] }
+        return list.some(p => p.id === 'lifecycle-probe' && p.started)
+    }, { timeout: 5000 }), output)
     const failure = new WebSocket(origin.replace('http:', 'ws:') + '/~/api/_failure', {
         origin, headers: { 'x-hfs-anti-csrf': '1' },
     })
@@ -138,8 +144,9 @@ exports.customRest = {
         if (!released) await delay(20)
     }
     assert.equal(released, 'yes', 'a stream returned after disconnection must still be destroyed')
-    assert.match(output, /Server error[^\n]*expected source failure/)
-    assert(!/Server error|Uncaught/.test(output.replace(/Server error[^\n]*expected source failure/g, '')), output)
+    // Bun prints the source excerpt before the error message
+    assert.deepEqual(output.match(/Server error|Uncaught/g), ['Server error'], output)
+    assert.match(output, /Server error[\s\S]*error: expected source failure/i)
 
     function subscribe(command: string, cookie='') {
         const ws = new WebSocket(origin.replace('http:', 'ws:') + '/~/api/' + command, { origin, headers: { Cookie: cookie } })

@@ -212,6 +212,8 @@ KvStorage.prototype.put = function(key, ...args) {
         assert.equal((await api('extract_archive', { uri: '/large.zip', dest: 'elsewhere' })).status, 409)
         await until(async () => {
             const files = await readdir(join(share, 'cancel'))
+            // the first entry also uses a temporary file, so wait for it to be published before cancelling the second
+            if (!files.includes('first.txt')) return false
             const temp = files.find(name => name.startsWith('hfs$upload-extract-'))
             return temp && (await stat(join(share, 'cancel', temp)).catch(() => ({ size: 0 }))).size > 0
         })

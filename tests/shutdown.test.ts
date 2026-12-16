@@ -130,7 +130,7 @@ test('shutdown: quit closes HTTPS sockets before their TLS handshake', { timeout
         port: -1, https_port: 0, listen_interface: '127.0.0.1',
         cert: 'cert.pem', private_key: 'key.pem', enable_plugins: [],
         open_browser_at_start: false, log: '', error_log: '', auto_check_update: false, upnp_enabled: false,
-        // observe acceptance through the public event, before asking the console to quit
+        // Node exposes TCP acceptance before the TLS handshake
         server_code: 'exports.init = api => { api.events.on("connection", () => console.log("Test TCP accepted")) }',
     }))
     const child = spawn(process.execPath, ['--import', 'tsx', resolve(__dirname, '../src/index.ts'),
@@ -153,9 +153,12 @@ test('shutdown: quit closes HTTPS sockets before their TLS handshake', { timeout
     socket.on('error', () => {}) // shutdown deliberately resets the connection
     t.after(() => socket.destroy())
     await once(socket, 'connect')
-    await until(() => output.includes('Test TCP accepted'))
+    // Bun's HTTPS server emits connection only after a request, so observe shutdown from the client too
+    if (!/\bBun \d+\./.test(output))
+        await until(() => output.includes('Test TCP accepted'))
+    assert.equal(socket.destroyed, false)
     child.stdin.write('quit\n')
-    await until(() => child.exitCode !== null)
+    await until(() => socket.closed && child.exitCode !== null)
     assert.equal((await stopped)[0], 0, output)
 
     async function until(check: () => boolean, timeout=5000) {

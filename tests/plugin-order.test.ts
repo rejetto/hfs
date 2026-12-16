@@ -44,6 +44,7 @@ test('beforePlugin and afterPlugin accept plugin repositories', async () => {
         assert.equal(child.status, 0, child.error?.message || child.stderr || child.stdout)
     }
     finally {
-        await rm(cwd, { recursive: true, force: true })
+        // Windows may briefly retain the child's working directory after exit
+        await rm(cwd, { recursive: true, force: true, maxRetries: 5 })
     }
 })
