@@ -10,6 +10,7 @@ import { get as httpsGet } from 'node:https'
 import { get as httpGet } from 'node:http'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pki } from 'node-forge'
+import { waitFor } from '../src/cross'
 
 test('plugins clean callbacks and public routes after asynchronous unload', { timeout: 45000 }, async t => {
     const cwd = await mkdtemp(join(tmpdir(), 'hfs-server-cleanup-'))
@@ -265,8 +266,9 @@ exports.init = api => {
     }
     assert.equal(await fetch(observerRoute).then(r => r.text()), '5', 'watch subfolders created after the watcher starts')
     await writeFile(join(cacheReload, 'value.js'), 'module.exports = ;')
-    await delay(2000)
-    assert.equal((await fetch(cacheRoute)).status, 404, 'a failed reload must release the old public routes')
+    // file notification and the reload debounce can take more than two seconds under load
+    assert(await waitFor(async () => (await fetch(cacheRoute)).status === 404, { timeout: 5000 }),
+        'a failed reload must release the old public routes')
     await writeFile(join(cacheReload, 'value.js'), `module.exports = 'recovered'`)
     for (let i = 0; i < 100; i++) {
         if (await fetch(cacheRoute).then(r => r.text()) === 'recovered') break
