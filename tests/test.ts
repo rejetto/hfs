@@ -492,9 +492,9 @@ describe('basics', () => {
     test('search root', reqList('/', { inList:['cantListPage/'], outList:['cantListPage/page/'] }, { search:'page' }))
     test('search metadata ranges and zip', async () => {
         const st = statSync('tests/alfa.txt')
-        // filesystem *Ms fields can be fractional; match the Date precision used by search filters
-        const creation = st.birthtime.getTime()
-        const mtime = st.mtime.getTime()
+        // Node rounds fractional milliseconds and Bun truncates them, so exclude beyond both possible dates
+        const creation = Math.ceil(st.birthtimeMs)
+        const mtime = Math.floor(st.mtimeMs)
         const params = { sizeMin: String(st.size), sizeMax: String(st.size),
             creationMin: new Date(creation - 1).toISOString(), creationMax: new Date(creation + 1).toISOString(),
             mtimeMin: new Date(mtime - 1).toISOString(), mtimeMax: new Date(mtime + 1).toISOString() }

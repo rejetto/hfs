@@ -150,6 +150,8 @@ test('shutdown: quit closes HTTPS sockets before their TLS handshake', { timeout
     const port = Number(/Serving on https:\/\/127\.0\.0\.1:(\d+)/.exec(output)![1])
     // a real TCP client can connect to HTTPS without ever starting TLS
     const socket = connect(port, '127.0.0.1')
+    // Linux can discard a pending connection without a FIN, so probe it without starting TLS
+    socket.setKeepAlive(true, 1000)
     socket.on('error', () => {}) // shutdown deliberately resets the connection
     t.after(() => socket.destroy())
     await once(socket, 'connect')
