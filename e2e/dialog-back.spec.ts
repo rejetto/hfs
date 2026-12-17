@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test'
-import { clickAdminMenu, loginAdmin } from './common'
+import { clickAdminMenu, gotoFrontend, loginAdmin } from './common'
 
 const pluginId = 'test'
 
@@ -104,4 +104,28 @@ test('repeated nested dialog open/close cycles', async ({ page }) => {
         expect(page.url()).toContain('~/admin')
     }
     await expectHistoryStable(page)
+})
+
+test('reloading an open dialog stays on the current folder', async ({ page }) => {
+    await gotoFrontend(page)
+    await page.evaluate(() => history.pushState({}, '', '/f1/'))
+    await page.getByRole('button', { name: 'Login' }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    // keep the traversal pending past the normal dialog close retry interval
+    await page.addInitScript(() => {
+        const back = history.back.bind(history)
+        let calls = 0
+        history.back = () => {
+            document.documentElement.dataset.backs = String(++calls)
+            setTimeout(back, 1150)
+        }
+    })
+    await page.reload()
+    await page.waitForFunction(() => history.state?.$dialog === 1, undefined, { timeout: 5000 })
+    await expect(page.locator('html')).toHaveAttribute('data-backs', '1', { timeout: 500 })
+    await expect(page).toHaveURL(/\/f1\/$/)
+    await page.getByRole('button', { name: 'Login' }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.goBack()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
 })

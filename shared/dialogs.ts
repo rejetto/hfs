@@ -75,10 +75,9 @@ export function isDescendant(child: Node | null | undefined, parentMatch: Node |
     return false
 }
 
-let waitClosing = Promise.resolve()
 let waitQueuedCloses = Promise.resolve()
 let ignoredPopStates = 0
-async function doBack() {
+async function doBack(retry = true) {
     const was = history.state
     return new Promise<void>(async res => {
         const timeout = Date.now() + 1500
@@ -86,7 +85,7 @@ async function doBack() {
         while (was === history.state) { // history.back seems to not always be effective, so we loop for it
             const now = Date.now()
             if (now > timeout) break // emergency brake
-            if (now - lastBack > 1000) { // after this long time we try again
+            if (!lastBack || retry && now - lastBack > 1000) {
                 // a queued close may run after another close already reached the route's dialog base entry
                 if (history.state?.$dialog === undefined || history.state.$dialog === BASE_STATE) break
                 ignoredPopStates++ // rapid dialog closes can overlap programmatic backs, so each resulting popstate must be ignored independently
@@ -99,15 +98,19 @@ async function doBack() {
     })
 }
 async function back() {
-    return waitClosing = waitClosing.then(doBack)
+    return waitClosing = waitClosing.then(() => doBack())
 }
 
 const BASE_STATE = 1
-;(async () => {
-    // this condition happens if the user reloads the browser leaving open dialogs. Don't pop BASE_STATE as it may contain other state we inherited
+let waitClosing = (async () => {
+    // after reload, wait for each traversal before deciding whether another dialog entry remains
     while (history.state?.$dialog !== undefined && history.state.$dialog !== BASE_STATE) {
-        history.back()
-        await wait(1) // history.state is not changed without this, on chrome123
+        const id = history.state.$dialog
+        // a slow reload can queue both the original back and a retry, overshooting the folder
+        await doBack(false)
+        // popstate may have fired before Dialogs mounted
+        ignoredPopStates = 0
+        if (history.state?.$dialog === id) break
     }
 })()
 
