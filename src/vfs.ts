@@ -2,10 +2,12 @@
 
 import fs from 'fs/promises'
 import { basename, dirname, extname, join, resolve, sep, toNamespacedPath } from 'path'
+import picomatch from 'picomatch'
 import {
-    CFG, type DirectoryCache, setHidden, onlyTruthy, isValidFileName, throw_, VfsPerms, WhoVfs, debounceAsync, pathEncode, fsPath,
+    CFG, type DirectoryCache, setHidden, isValidFileName, throw_, VfsPerms, WhoVfs, debounceAsync, pathEncode, fsPath,
     isWhoObject, WHO_ANY_ACCOUNT, WHO_ADMIN, defaultPerms, PERM_KEYS, HTTP_SERVER_ERROR, try_, matches, Promisable,
     statWithTimeout, safeDecodeURIComponent, getUncHost, Who, enforceFinal, hasFinalSlash, normalizeFilenameForPlatform, pendingPromise, PendingPromise,
+    hasNestedMatcherQuantifiers,
 } from './misc'
 import Koa from 'koa'
 import _ from 'lodash'
@@ -57,6 +59,7 @@ export interface VfsNode extends VfsNodeStored { // include fields that are only
     stats?: Promisable<Stats>
     parentHasDescriptIon?: boolean
     vfsPath?: string // runtime-only; assign with setHidden so saveVfs doesn't persist it
+    vfsSegment?: string // undecoded virtual segment, so %25 and # survive mask evaluation
 }
 export interface VfsNodeWithPath extends VfsNode {
     parent?: VfsNodeWithPath
@@ -68,7 +71,8 @@ function setVfsPath(node: VfsNode, vfsPath: string, parent?: VfsNodeWithPath) {
     if (IS_WINDOWS && parent && node.source)
         node.source = fsPath(node.source)
     return setHidden(node, { // setHidden because we don't want to persist vfsPath
-        vfsPath: enforceFinal('/', parent?.vfsPath) + pathEncode(vfsPath)
+        vfsPath: enforceFinal('/', parent?.vfsPath) + pathEncode(vfsPath),
+        vfsSegment: vfsPath,
     }) as VfsNodeWithPath
 }
 
@@ -600,18 +604,14 @@ export async function* walkNode(parent: VfsNodeWithPath, options: WalkNodeOption
         async function produceDisk() {
             if (!source)
                 return
+            const inherited = { ...permsFromParent(parent, {}), source }
             if (requiredPerm && ctx // no permission, no reason to continue (at least for dynamic elements)
-                && !hasPermission(parent, requiredPerm, ctx)
-                && !masksCouldGivePermission(parent.masks, requiredPerm)
-                && !hasNegatedPathMasks(parent, true)) // an excluded descendant can regain permission from an ancestor's negated rule
+                && !hasPermission(inherited, requiredPerm, ctx)
+                && !hasDescendantMaskRules(parent, referencedPermKeys(parent, inherited, requiredPerm)))
                 return
 
             const diskFolders = new Map<string, { node: VfsNodeWithPath, virtualPath: string }>()
             diskFolders.set('', { node: parent, virtualPath: '' })
-            // only negated path rules can still apply when the walk root inherited no masks
-            const hasMasks = parent.masks || hasNegatedPathMasks(parent)
-            const applyPathMask = parentMaskApplier(parent, true, true)
-            const applyRootNameMask = parentMaskApplier(parent, false, true)
             try {
                 await walkDir(source, { depth, ctx, hidden: Boolean(hiddenMode), parallelizeRecursion, useCache,
                     onDirectoryEnd: path => { diskFolders.delete(path) },
@@ -643,18 +643,8 @@ export async function* walkNode(parent: VfsNodeWithPath, options: WalkNodeOption
                         stats: entry.stats,
                         parentHasDescriptIon,
                     }, virtualName, evaluatedParent.node)
-                    const scoped = hasMasks && applyParentMasks(item, evaluatedParent.node, virtualName, parent)
+                    applyParentMasks(item, evaluatedParent.node, virtualName)
                     inheritFromParent(item)
-                    if (parent.masks && !scoped) {
-                        const rootMaskProperties: VfsNode = { isFolder }
-                        const exceptions = applyPathMask(rootMaskProperties, virtualPath)
-                        for (const key of applyRootNameMask(rootMaskProperties, virtualName))
-                            exceptions.add(key)
-                        for (const key of exceptions)
-                            if (!(key in rootMaskProperties))
-                                rootMaskProperties[key] = parent[key]
-                        Object.assign(item, rootMaskProperties)
-                    }
                     if (hiddenMode === DOWNLOAD_ONLY && entry.hidden)
                         item.can_see = false
                     if (!isFolder)
@@ -695,11 +685,11 @@ export async function* walkNode(parent: VfsNodeWithPath, options: WalkNodeOption
                 if (stream.destroyed || ctx?.isAborted()) return
                 const nodeName = getNodeName(child)
                 const name = prefixPath + nodeName
-                const item = setVfsPath({ ...child, original: child, name, parent }, name, parent)
+                const item = setVfsPath({ ...child, original: child, name, parent }, nodeName, parent)
                 const isFolder = nodeIsFolder(child)
                 const matches = !filterName || await filterName(name)
                 if (!matches && !isFolder) continue
-                applyParentMasks(item, parent, nodeName, parent)
+                applyParentMasks(item, parent, nodeName)
                 inheritFromParent(item)
                 if (!await visible(item)) continue
                 if (item.source && !item.children?.length && !item.see_without_probing) {
@@ -747,102 +737,317 @@ export async function* walkNode(parent: VfsNodeWithPath, options: WalkNodeOption
 
 export function masksCouldGivePermission(masks: Masks | undefined, perm: keyof VfsPerms): boolean {
     return masks !== undefined && Object.values(masks).some(props =>
-        props[perm] || masksCouldGivePermission(props.masks, perm))
+        props && (props[perm] || masksCouldGivePermission(props.masks, perm)))
 }
 
-function applyParentMasks(item: VfsNode, parent: VfsNodeWithPath, name: string, walkRoot?: VfsNode) {
-    // retain rule origins so transformed inherited masks cannot gain nearer-rule priority
-    maskScopes.set(item, item.masks || {})
-    inheritMasks(item, parent, name)
-    const scoped = hasNegatedPathMasks(parent)
-    if (scoped) {
-        // negation applies to the complete path; splitting its prefix would invert the exception
-        let path = name
-        for (let node: VfsNodeWithPath | undefined = parent; node; node = node.parent) {
-            const masks = maskScopes.get(node) || node.masks
-            const exceptions = parentMaskApplier({ masks }, false, true, { relative: path, includeBasenames: node === walkRoot })(item, name)
-            const inherited = permsFromParent(node, {})
-            for (const key of exceptions)
-                if (!(key in item))
-                    item[key] = inherited?.[key] ?? defaultPerms[key]
-            path = safeDecodeURIComponent(node.vfsPath.slice(node.vfsPath.lastIndexOf('/') + 1), '') + '/' + path
+export function referencedPermKeys(parent: VfsNode, inherited: VfsPerms, initial: keyof VfsPerms) {
+    const keys = new Set<keyof VfsPerms>([initial])
+    for (const key of keys) {
+        add(parent[key] ?? defaultPerms[key])
+        add(inherited[key] ?? defaultPerms[key])
+    }
+    return keys
+
+    function add(who: WhoVfs | undefined) {
+        if (isWhoObject(who)) {
+            add(who.this)
+            add(who.children)
+        }
+        else if (isWhoVfsPerms(who))
+            keys.add(who)
+    }
+}
+
+type CompiledAlt = {
+    isDeep: boolean
+    segments: string[]
+    segMatchers: (((s: string) => boolean) | undefined)[]
+    match: (s: string) => boolean
+}
+type CompiledMask = {
+    isDeep: boolean
+    negated: boolean
+    mustBeFolder?: boolean
+    nonInheritableOnFolder: boolean
+    alts: CompiledAlt[]
+    match: (relPath: string) => boolean
+}
+
+const vfsMaskCache = new Map<string, CompiledMask | null>()
+const vfsSegCache = new Map<string, ((s: string) => boolean) | null>()
+const compiledFrames = new WeakMap<Masks, { compiled: CompiledMask, mods: VfsNode }[]>()
+const nodesWithMasks = new WeakMap<VfsNode, boolean>()
+const NO_MASKS: Masks = Object.freeze({})
+// dot: true keeps *.env / **/*.env masks effective on dotfiles when show_hidden_files is enabled
+const VFS_PICOMATCH_OPTS = { nocase: true, noextglob: false, dot: true } as const
+const lastSegment = (p: string) => p.slice(p.lastIndexOf('/') + 1)
+
+function hasMaskEntries(masks?: Masks): masks is Masks {
+    for (const _ in masks) return true
+    return false
+}
+
+function compilePicomatch(pattern: string) {
+    return try_(() => hasNestedMatcherQuantifiers(picomatch.makeRe(pattern, VFS_PICOMATCH_OPTS).source)
+        ? null
+        : picomatch(pattern, VFS_PICOMATCH_OPTS), () => null)
+}
+
+function findClosingParen(s: string, openIdx: number) {
+    let depth = 0
+    for (let i = openIdx; i < s.length; i++) {
+        if (s[i] === '\\') { i++; continue }
+        if (s[i] === '(') depth++
+        else if (s[i] === ')' && --depth === 0) return i
+    }
+    return -1
+}
+
+function splitTopLevel(s: string, sep: string) {
+    const parts: string[] = []
+    let p = 0, b = 0, k = 0, start = 0
+    for (let i = 0; i < s.length; i++) {
+        const c = s[i]
+        if (c === '\\') { i++; continue }
+        if (c === '[') k++
+        else if (c === ']' && k > 0) k--
+        else if (k > 0) continue
+        else if (c === '(') p++
+        else if (c === ')' && p > 0) p--
+        else if (c === '{') b++
+        else if (c === '}' && b > 0) b--
+        else if (c === sep && p === 0 && b === 0) {
+            parts.push(s.slice(start, i))
+            start = i + 1
         }
     }
-    else
-        parentMaskApplier(parent)(item, name)
-    return scoped
+    parts.push(s.slice(start))
+    return parts
 }
 
-export function hasNegatedPathMasks(node: VfsNode, skipMetadataOnly=false) {
-    for (let scope: VfsNode | undefined = node; scope; scope = scope.parent) {
-        const masks = maskScopes.get(scope) || scope.masks || {}
-        // only skip fields that cannot change permissions or the shape of the tree
-        if (Object.keys(masks).some(mask => mask.startsWith('!') && mask.includes('/')
-            && (!skipMetadataOnly || Object.keys(masks[mask] || {}).some(key => !['mime', 'comment', 'icon', 'order'].includes(key)))))
-            return true
+function stripWholeNeg(s: string) {
+    if (s[0] !== '!') return
+    return s[1] !== '(' ? s.slice(1) : findClosingParen(s, 1) === s.length - 1 ? s.slice(2, -1) : undefined
+}
+
+function normalizeMaskSegment(seg: string): string {
+    if (!seg || seg === '**') return seg
+    const bare = stripWholeNeg(seg)
+    if (bare !== undefined && seg[1] !== '(') return `!(${bare})`
+    return splitTopLevel(seg, '|').length > 1 ? `(${seg})` : seg
+}
+
+function compileSingleSegment(seg: string) {
+    let fn = vfsSegCache.get(seg)
+    if (fn === undefined) {
+        if (vfsSegCache.size > 4096) vfsSegCache.clear()
+        vfsSegCache.set(seg, fn = compilePicomatch(normalizeMaskSegment(seg)))
+    }
+    return fn
+}
+
+function compileVfsMask(rawMask: string): CompiledMask | null {
+    const cached = vfsMaskCache.get(rawMask)
+    if (cached !== undefined) return cached
+    if (vfsMaskCache.size > 4096) vfsMaskCache.clear()
+    const fail = () => (vfsMaskCache.set(rawMask, null), null)
+
+    let mask = rawMask
+    let mustBeFolder: boolean | undefined
+    if (mask.at(-1) === '|') { // parse special |files| / |folders| suffix
+        const i = mask.lastIndexOf('|', mask.length - 2)
+        if (i >= 0) {
+            mustBeFolder = mask.slice(i + 1, -1) === 'folders'
+            mask = mask.slice(0, i)
+        }
+    }
+    const bare = stripWholeNeg(mask)
+    const negated = bare !== undefined
+    mask = bare ?? mask
+    if (!mask) return fail()
+
+    // an arm without '/' attaches as a filename alternative to a preceding path arm (`sub/a.txt|b.txt`)
+    const pathAlts: string[] = []
+    for (const arm of splitTopLevel(mask, '|'))
+        if (arm.includes('/') || !pathAlts.at(-1)?.includes('/')) pathAlts.push(arm)
+        else pathAlts[pathAlts.length - 1] += '|' + arm
+
+    const alts: CompiledAlt[] = []
+    for (const altStr of pathAlts) {
+        const stripped = negated ? undefined : stripWholeNeg(altStr)
+        const altNegated = stripped !== undefined
+        const body = stripped ?? altStr
+        const isDeep = body.includes('/') || body.startsWith('**')
+        if (!body.includes('/') && body.startsWith('**')) { // leading `**` without `/` matches basename at any depth
+            const baseFn = compileSingleSegment('*' + body.slice(2))
+            if (!baseFn) return fail()
+            const fn = altNegated ? (s: string) => Boolean(s) && !baseFn(s) : baseFn
+            alts.push({ isDeep: true, segments: ['**'], segMatchers: [undefined],
+                match: relPath => Boolean(relPath) && fn(lastSegment(relPath)) })
+            continue
+        }
+        const segments = splitTopLevel(body, '/')
+        const rawFn = compilePicomatch(segments.map(normalizeMaskSegment).join('/'))
+        if (!rawFn) return fail()
+        const segMatchers: (((s: string) => boolean) | undefined)[] = []
+        for (const seg of segments) {
+            if (seg.includes('**') || seg.includes('/')) { segMatchers.push(undefined); continue }
+            const segFn = compileSingleSegment(seg)
+            if (!segFn) return fail()
+            segMatchers.push(segFn)
+        }
+        const fn = altNegated ? (s: string) => Boolean(s) && !rawFn(s) : rawFn
+        alts.push({
+            isDeep,
+            segments: altNegated ? ['**'] : segments,
+            segMatchers: altNegated ? [undefined] : segMatchers,
+            match: relPath => (isDeep || !relPath.includes('/')) && fn(relPath),
+        })
+    }
+
+    const isDeep = alts.some(alt => alt.isDeep)
+    const posMatch = alts.length === 1 ? alts[0]!.match : (relPath: string) => alts.some(alt => alt.match(relPath))
+    const compiled: CompiledMask = {
+        isDeep, negated, mustBeFolder, alts,
+        nonInheritableOnFolder: negated && isDeep && mustBeFolder !== true,
+        match: negated
+            ? relPath => Boolean(relPath) && (isDeep || !relPath.includes('/')) && !posMatch(relPath)
+            : posMatch,
+    }
+    vfsMaskCache.set(rawMask, compiled)
+    return compiled
+}
+
+function mergeMasks(high: Masks | undefined, low: Masks | undefined): Masks | undefined {
+    if (!low) return high ? { ...high } : undefined
+    if (!high) return { ...low }
+    const out: Masks = {}
+    for (const [k, hv] of Object.entries(high)) {
+        const lv = low[k]
+        out[k] = lv && hv ? { ...lv, ...hv, ...(hv.masks || lv.masks ? { masks: mergeMasks(hv.masks, lv.masks) } : {}) } : hv
+    }
+    for (const [k, lv] of Object.entries(low))
+        if (!(k in out))
+            out[k] = lv
+    return out
+}
+
+function nodeSegment(node: VfsNodeWithPath) {
+    return node.vfsSegment ?? safeDecodeURIComponent(lastSegment(node.vfsPath), '')
+}
+
+function getCompiledFrame(masks: Masks) {
+    let rules = compiledFrames.get(masks)
+    if (!rules) {
+        rules = []
+        for (const [rawMask, mods] of Object.entries(masks)) {
+            const compiled = mods && compileVfsMask(rawMask)
+            if (compiled) rules.push({ compiled, mods })
+        }
+        compiledFrames.set(masks, rules)
+    }
+    return rules
+}
+
+function applyMaskFrame(masks: Masks, item: VfsNode, relPath: string, ownMasks: Masks | undefined): Masks | undefined {
+    const deep = relPath.includes('/')
+    let isFolder: boolean | undefined
+    for (const { compiled, mods } of getCompiledFrame(masks)) {
+        if (deep && !compiled.isDeep) continue
+        if (compiled.mustBeFolder !== undefined) {
+            isFolder ??= Boolean(nodeIsFolder(item))
+            if (compiled.mustBeFolder !== isFolder) continue
+        }
+        if (!compiled.match(relPath)) continue
+        if (mods.masks)
+            ownMasks = mergeMasks(ownMasks, mods.masks)
+        const nonInheritable = compiled.nonInheritableOnFolder && (isFolder ??= Boolean(nodeIsFolder(item)))
+        for (const [k, val] of Object.entries(mods)) {
+            if (k === 'masks' || val === undefined || (item as any)[k] !== undefined) continue
+            (item as any)[k] = nonInheritable && (PERM_KEYS as readonly string[]).includes(k) && !isWhoObject(val)
+                ? { this: val } // this-only, so children of the folder are not affected
+                : val
+        }
+    }
+    return ownMasks
+}
+
+function chainHasMasks(node: VfsNode | undefined): boolean {
+    if (!node) return false
+    const cached = nodesWithMasks.get(node)
+    if (cached !== undefined) return cached
+    const scoped = maskScopes.get(node)
+    const res = hasMaskEntries(scoped ?? node.masks) || chainHasMasks(node.parent)
+    if (scoped !== undefined) // only cache evaluated temp nodes, as the stored root can be mutated by set_vfs
+        nodesWithMasks.set(node, res)
+    return res
+}
+
+// retain rule origins, so transformed inherited masks cannot gain nearer-rule priority
+function applyParentMasks(item: VfsNode, parent: VfsNodeWithPath, name: string) {
+    let ownMasks = item.masks
+    if (!chainHasMasks(parent)) {
+        const hasOwn = hasMaskEntries(ownMasks)
+        maskScopes.set(item, hasOwn ? ownMasks! : NO_MASKS)
+        nodesWithMasks.set(item, hasOwn)
+        return
+    }
+    let relPath = name
+    for (let node: VfsNodeWithPath | undefined = parent; node; node = node.parent) {
+        const masks = maskScopes.get(node) ?? node.masks
+        if (hasMaskEntries(masks))
+            ownMasks = applyMaskFrame(masks, item, relPath, ownMasks)
+        if (!node.parent || !chainHasMasks(node.parent))
+            break
+        relPath = nodeSegment(node) + '/' + relPath
+    }
+    const hasOwn = hasMaskEntries(ownMasks)
+    maskScopes.set(item, hasOwn ? ownMasks! : NO_MASKS)
+    nodesWithMasks.set(item, true)
+    item.masks = ownMasks
+    inheritMasks(item, parent, name)
+}
+
+function modsTouchKeys(mods: VfsNode, keys: Set<keyof VfsPerms>): boolean {
+    if (mods.children?.length) return true
+    for (const k of keys)
+        if (mods[k] !== undefined) return true
+    return Boolean(mods.masks && Object.values(mods.masks).some(m => m && modsTouchKeys(m, keys)))
+}
+
+function canAltMatchDescendants(alt: CompiledAlt, prefixSegments: string[]): boolean {
+    for (let i = 0; i < prefixSegments.length; i++) {
+        if (i >= alt.segments.length) return false
+        const segMatcher = alt.segMatchers[i]
+        if (!segMatcher) return true // '**' or segment containing '/'
+        if (!segMatcher(prefixSegments[i]!)) return false
+    }
+    return alt.segments.length > prefixSegments.length
+}
+
+export function hasDescendantMaskRules(parent: VfsNodeWithPath, keys: Set<keyof VfsPerms>): boolean {
+    if (!chainHasMasks(parent)) return false
+    const prefixReversed: string[] = []
+    for (let node: VfsNodeWithPath | undefined = parent; node; node = node.parent) {
+        const masks = maskScopes.get(node) ?? node.masks
+        if (hasMaskEntries(masks)) {
+            let prefix: string[] | undefined
+            for (const { compiled, mods } of getCompiledFrame(masks)) {
+                if (!modsTouchKeys(mods, keys)) continue
+                if (!prefixReversed.length) return true
+                if (!compiled.isDeep) continue
+                prefix ??= [...prefixReversed].reverse()
+                if (compiled.negated || compiled.alts.some(alt => canAltMatchDescendants(alt, prefix!)))
+                    return true
+            }
+        }
+        if (node.parent)
+            prefixReversed.push(nodeSegment(node))
     }
     return false
 }
 
-export function parentMaskApplier(parent: VfsNode, pathBased=false, trackExceptions=false,
-    path?: { relative: string, includeBasenames?: boolean }) {
-    // rules are met in the parent.masks object from nearest to farthest, but since we finally apply with _.defaults, the nearest has precedence in the final result
-    const matchers = onlyTruthy(_.map(parent.masks, (mods, mask) => {
-        if (!mods) return
-        const mustBeFolder = (() => { // undefined if no restriction is requested
-            if (mask.at(-1) !== '|') return // parse special flag syntax as suffix |FLAG| inside the key. This allows specifying different flags with the same mask using separate keys. To avoid syntax conflicts with the rest of the file-mask, we look for an ending pipe, as it has no practical use. Ending-pipe was preferred over starting-pipe to leave the rest of the logic (inheritMasks) untouched.
-            const i = mask.lastIndexOf('|', mask.length - 2)
-            if (i < 0) return
-            const type = mask.slice(i + 1, -1)
-            mask = mask.slice(0, i) // remove
-            return type === 'folders'
-        })()
-        const isPath = mask.includes('/')
-        if (path) {
-            if (!isPath && path.relative.includes('/') && !path.includeBasenames) return
-        }
-        else if (pathBased) {
-            if (!mask.includes('/')) return
-        }
-        else {
-            const m = /^(!?)\*\*\//.exec(mask) // ** globstar matches also zero subfolders, so this mask must be applied here too
-            mask = m ? m[1] + mask.slice(m[0].length) : !mask.includes('/') ? mask : ''
-            if (!mask) return
-        }
-        return mask && {
-            mask,
-            exception: trackExceptions && mask.startsWith('!') ? mask.slice(1) : undefined,
-            mods,
-            mustBeFolder,
-            path: isPath && path ? path.relative : undefined,
-        }
-    }))
-    return (item: VfsNode, virtualName=(pathBased ? _.identity : basename)(getNodeName(item))!) => {
-        // depth traversal passes full relative paths, while node traversal still matches only basenames
-        const exceptions = new Set<keyof VfsPerms>()
-        let isFolder: boolean | undefined = undefined
-        for (const { mask, exception, mods, mustBeFolder, path } of matchers) {
-            if (mustBeFolder !== undefined) {
-                isFolder ??= nodeIsFolder(item)
-                if (mustBeFolder !== isFolder) continue
-            }
-            if (!matches(path ?? virtualName, mask)) {
-                if (exception !== undefined && matches(path ?? virtualName, exception))
-                    for (const key of PERM_KEYS)
-                        if (mods[key] !== undefined && !(key in item))
-                            exceptions.add(key)
-                continue
-            }
-            item.masks &&= _.merge(_.cloneDeep(mods.masks), item.masks) // item.masks must take precedence
-            if (mods.masks && maskScopes.has(item))
-                maskScopes.set(item, _.defaultsDeep(_.cloneDeep(maskScopes.get(item)), mods.masks))
-            _.defaults(item, mods)
-        }
-        return exceptions
-    }
-}
-
-// propagates masks, don't apply
+// populate item.masks for callers inspecting remaining child rules (e.g. filesInsideCould); evaluation uses maskScopes
 function inheritMasks(item: VfsNode, parent: VfsNode, virtualBasename=getNodeName(item)) {
     const { masks } = parent
     if (!masks) return
@@ -859,7 +1064,7 @@ function inheritMasks(item: VfsNode, parent: VfsNode, virtualBasename=getNodeNam
         o[k.slice(i + 1)] = v
     }
     if (Object.keys(o).length)
-        item.masks = Object.assign(o, item.masks) // don't change item.masks object as it is the same object of item.original
+        item.masks = mergeMasks(item.masks, o) // don't change item.masks object as it is the same object of item.original
 }
 
 export function renameUnderPath(rename:undefined | Record<string,string>, path: string) {

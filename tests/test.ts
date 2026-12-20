@@ -104,6 +104,7 @@ const srp6aNimbusRoutines = new srp.SRPRoutines(new srp.SRPParameters())
 describe('isolated servers', { concurrency: 4 }, () => {
     // start the longest test first so its reload waits overlap other tests
     require('./plugin-server-cleanup.test')
+    require('./vfs-masks.test')
     require('./extract.test')
     require('./plugin-search.test')
     require('./listing-prefetch.test')
@@ -1396,7 +1397,7 @@ describe('basics', () => {
             }
         }
     })
-    test('VFS negated path masks preserve rule priority, folder flags and child inheritance', async () => {
+    test('VFS path masks preserve rule priority, folder flags and child inheritance', async () => {
         const name = `mask-controls-${randomId(6)}`
         const dir = resolve(UPLOAD_DISK_ROOT, name)
         const uri = `/${name}/`
@@ -1407,9 +1408,40 @@ describe('basics', () => {
         for (const file of ['private/allowed.txt', 'private/denied.txt', 'private/deep/allowed.txt', 'private/deep/denied.txt'])
             await writeFile(resolve(dir, file), file)
         try {
-            await reqApi('add_vfs', { source: dir, name, can_read: true, can_archive: true, can_see: true, can_list: true }, 200, adminReq)()
+            await reqApi('add_vfs', {
+                source: dir, name, can_read: true, can_archive: true, can_see: true, can_list: true,
+                masks: {
+                    '*.txt': { can_see: true },
+                    'private/denied.txt': { can_see: false },
+                    '**/private/*|folders|': { can_list: false },
+                },
+            }, 200, adminReq)()
+            await reqList(uri + 'private/', { inList: ['deep/'] }, undefined, { jar: {} })()
+            await reqList(uri + 'private/deep/', 403, undefined, { jar: {} })()
+            await req(uri + 'private/deep/', 403, { method: 'PROPFIND', headers: { depth: '1' }, auth, jar: {} })()
+            await reqList(uri, { inList: ['private/allowed.txt'], outList: ['private/denied.txt'] }, { search: 'txt' }, { jar: {} })()
             const cases = [
                 { masks: { 'private/denied.txt': denied }, expected: [200, 403] },
+                { masks: { deep: { masks: { '*.txt': allowed } }, '**/deep/denied.txt': denied }, prefix: 'private/deep/', expected: [200, 403] },
+                { masks: { private: { masks: { '*.txt': allowed } }, '**/deep/denied.txt': denied }, prefix: 'private/deep/', expected: [200, 403] },
+                { masks: { '*.txt': allowed, '**/private/deep|folders|': denied }, prefix: 'private/deep/', expected: [403, 403] },
+                { masks: { '**/other/file': denied, 'private/deep/!allowed.txt|denied.txt': denied }, prefix: 'private/deep/', expected: [200, 200] },
+                { masks: { '**/other/file': denied, 'private/deep/allowed.txt|denied.txt': denied }, prefix: 'private/deep/', expected: [403, 403] },
+                { masks: { '*.txt': allowed, 'private/denied.txt': denied, '**/other/file': { comment: 'other' } }, expected: [200, 403] },
+                { masks: { '*.txt': allowed, '**/private/denied.txt': denied }, expected: [200, 403] },
+                { masks: { 'private/denied.txt|**/deep/!allowed.txt': denied }, expected: [200, 403] },
+                { masks: { '**/deep/!allowed.txt|private/denied.txt': denied }, prefix: 'private/deep/', expected: [200, 403] },
+                { masks: { '**/private/denied.txt': denied }, expected: [200, 403] },
+                { masks: { '**/d*/den*.txt|files|': denied }, prefix: 'private/deep/', expected: [200, 403] },
+                { masks: { '**/deep/denied.txt|other/file': denied }, prefix: 'private/deep/', expected: [200, 403] },
+                { masks: { 'other/file|**/private/denied.txt': denied }, expected: [200, 403] },
+                { masks: { 'private/**/deep/denied.txt': denied }, prefix: 'private/deep/', expected: [200, 403] },
+                { masks: { '**/private/denied.txt': denied }, prefix: 'private/deep/', expected: [200, 200] },
+                { masks: { '**/private/denied.txt': denied, 'private/denied.txt': allowed }, expected: [200, 403] },
+                { masks: { '**/private/denied.txt': allowed, 'private/denied.txt': denied }, expected: [200, 200] },
+                { masks: { '**/other/file': denied, '**.txt': denied }, expected: [403, 403] },
+                { masks: { '**/other/file': denied, 'private/!allowed.txt': denied }, expected: [200, 403] },
+                { masks: { '**/other/file': denied, '**/!allowed.txt|files|': denied }, expected: [200, 403] },
                 { masks: { '!private/allowed.txt': denied, '**/*.txt': allowed }, expected: [200, 403] },
                 { masks: { '**/*.txt': allowed, '!private/allowed.txt': denied }, expected: [200, 200] },
                 { masks: { '!private/allowed.txt': denied, private: { masks: { 'denied.txt': allowed } } }, expected: [200, 200] },
@@ -1427,18 +1459,21 @@ describe('basics', () => {
             for (const [index, fixture] of cases.entries()) {
                 const { expected, prefix = 'private/', ...props } = fixture
                 await reqApi('set_vfs', { uri, props: { can_read: true, children: [], ...props } }, 200, adminReq)()
-                const fullUrl = uri + '?get=zip'
-                const full = await httpWithBody(BASE_URL + fullUrl, { path: fullUrl, jar: {} })
-                const fullPaths = (await unzipper.Open.buffer(full.body!)).files.map(x => x.path)
+                const fullPaths = await archivePaths()
+                const folderPaths = prefix === 'private/deep/' ? await archivePaths('private') : undefined
                 for (const [i, file] of ['allowed.txt', 'denied.txt'].entries()) {
                     const path = prefix + file
                     await req(uri + path, expected[i]!, { jar: {} })()
-                    const url = uri + '?get=zip&list=' + path
-                    const { body } = await httpWithBody(BASE_URL + url, { path: url, jar: {} })
-                    const paths = (await unzipper.Open.buffer(body!)).files.map(x => x.path)
-                    if (paths.includes(path) !== (expected[i] === 200) || fullPaths.includes(path) !== (expected[i] === 200))
-                        throw Error(`mask control ${index} changed ZIP permission: ${paths}`)
+                    const selected = await archivePaths(path)
+                    for (const [mode, paths] of Object.entries({ full: fullPaths, folder: folderPaths, selected }))
+                        if (paths)
+                            assert.equal(paths.includes(path), expected[i] === 200, `mask control ${index}, ${mode} ZIP, ${path}`)
                 }
+            }
+            async function archivePaths(selection?: string) {
+                const url = uri + '?get=zip' + (selection ? '&list=' + selection : '')
+                const { body } = await httpWithBody(BASE_URL + url, { path: url, jar: {} })
+                return (await unzipper.Open.buffer(body!)).files.map(x => x.path)
             }
         }
         finally {
@@ -1446,15 +1481,17 @@ describe('basics', () => {
             await rmAny(dir)
         }
     })
-    test('delete preflight preserves negated path masks and rule priority', async () => {
+    test('delete preflight preserves path masks and rule priority', async () => {
         const adminReq = { auth, jar: {} }
         const denied = { can_delete: false }
         for (const masks of [
+            { '**/safe/denied.txt': denied },
+            { 'safe/denied.txt|**/other/!allowed.txt': denied },
             { '!safe/allowed.txt|files|': denied },
             { '!**/allowed.txt|files|': denied },
             { safe: { masks: { 'allowed.txt': { can_delete: true }, '!**/other.txt|files|': denied } } },
         ]) {
-            const name = `delete-negated-${randomId(6)}`
+            const name = `delete-mask-${randomId(6)}`
             const dir = resolve(UPLOAD_DISK_ROOT, name)
             const uri = `/${name}/`
             await mkdir(resolve(dir, 'safe'), { recursive: true })
@@ -1465,7 +1502,7 @@ describe('basics', () => {
                 await req(uri + 'safe/denied.txt', 403, { method: 'DELETE', jar: {} })()
                 await req(uri + 'safe/', 403, { method: 'DELETE', jar: {} })()
                 if (!existsSync(resolve(dir, 'safe/allowed.txt')) || !existsSync(resolve(dir, 'safe/denied.txt')))
-                    throw Error('preflight removed a file before checking its negated mask')
+                    throw Error('preflight removed a file before checking its mask')
                 await rmAny(resolve(dir, 'safe/denied.txt'))
                 await req(uri + 'safe/', 200, { method: 'DELETE', jar: {} })()
                 if (existsSync(resolve(dir, 'safe')))

@@ -37,14 +37,16 @@ export async function zipStreamFromFolder(node: VfsNodeWithPath, ctx: Koa.Contex
                 if (!subNode)
                     continue
                 if (nodeIsFolder(subNode)) { // a directory needs to be walked
-                    if (hasPermission(subNode, 'can_list', ctx) && hasPermission(subNode, 'can_archive', ctx)) {
+                    if (hasPermission(subNode, 'can_list', ctx)) {
                         const archivePath = pathDecodeSegments(uri)
-                        yield { ...subNode, name: archivePath } // keep empty selected folders at the same path used for their contents
+                        if (hasPermission(subNode, 'can_archive', ctx))
+                            // setIsFolder marks isFolder non-enumerable, so preserve it across the spread copy
+                            yield { ...subNode, name: archivePath, isFolder: true } // keep empty selected folders at the same path used for their contents
                         yield* walkNode(subNode, { ...walkOptions, prefixPath: archivePath + '/' })
                     }
                     continue
                 }
-                let folder = dirname(decodeURIComponent(uri)) // decodeURI() won't account for %23=# . uri is safe because otherwise urlToNode above would have already returned undefined
+                let folder = dirname(pathDecodeSegments(uri)) // uri is safe because otherwise urlToNode above would have already returned undefined
                 folder = folder === '.' ? '' : folder + '/'
                 yield { ...subNode, name: folder + getNodeName(subNode) } // reflect relative path in archive, otherwise way may have name-clashes
             }
