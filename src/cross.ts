@@ -686,4 +686,5 @@ const BROWSERS = {
     Cyberduck: /^Cyberduck/,
     ForkLift: /^ForkLift/,
     Explorer: /^Microsoft-WebDAV-MiniRedir/,
+    'Windows UPnP': /^(?:Microsoft-Windows\/\S+\s+UPnP\/|DAFUPnP$|FDSSDP$)/i,
 }

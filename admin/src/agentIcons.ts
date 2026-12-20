@@ -36,6 +36,9 @@ const alreadyFailed: any = {}
 export function agentIcons(agent: string | undefined) {
     if (!agent) return
     const short = shortenAgent(agent)
+    if (short === 'Windows UPnP')
+        // use the cell padding to fit both the icon and the protocol in the 60px log column
+        return h(Box, { title: short, sx: { fontSize: 12, mx: -1 } }, 'UPnP ', osIcon('Windows'))
     const browserIcon = h(AgentIcon, { k: short, altText: true, map: CLIENT_ICONS })
     const os = _.findKey(OSS, re => re.test(agent))
     return h(Box, { sx: { fontSize: '110%' } }, browserIcon, ' ', os && osIcon(os as any))
