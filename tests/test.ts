@@ -1324,6 +1324,34 @@ describe('basics', () => {
         status: 200,
         cb: data => !data.includes('page/gpl.png') && data.includes('gpl-visible.png'),
     }))
+    test('zip honors path-based plugin grants for disk files', async () => {
+        const name = `zip-link-${randomId(6)}`
+        const uri = `/${name}/`
+        const adminReq = { auth, jar: {} }
+        const previous = await reqApi('get_config', { only: ['server_code'] }, 200, adminReq)()
+        const script = `exports.init = api => api.events.on('checkVfsPermission', ({ node, perm }) => {
+            if (perm === 'can_archive' && ['${name}', '${name}/gpl.png'].includes(node.vfsPath))
+                return 0
+        })`
+        try {
+            await reqApi('add_vfs', { name, source: resolve(__dirname, 'page'), can_archive: false }, 200, adminReq)()
+            const url = uri + '?get=zip'
+            await req(url, 403, { jar: {} })()
+            await reqApi('set_config', { values: { server_code: script } }, 200, adminReq)()
+            // server_code loads asynchronously, so wait for the folder grant before inspecting the archive
+            assert.ok(await waitFor(() => req(url, 200, { method: 'HEAD', jar: {} })()
+                .then(() => true, () => false), { interval: 50, timeout: 3000 }))
+            for (const [path, expected] of [[url, 'gpl.png'], ['/?get=zip&list=' + name, name + '/gpl.png']] as const) {
+                const { body } = await httpWithBody(BASE_URL + path, { path, jar: {} })
+                const { files } = await unzipper.Open.buffer(body!)
+                assert.deepEqual(files.filter(f => f.type === 'File').map(f => f.path), [expected])
+            }
+        }
+        finally {
+            await reqApi('set_config', { values: previous }, 200, adminReq)()
+            await reqApi('del_vfs', { uris: [uri] }, 200, adminReq)()
+        }
+    })
     test('zip preserves disk subfolder permissions', async () => {
         const name = `zip-permissions-${randomId(6)}`
         const dir = resolve(UPLOAD_DISK_ROOT, name)
