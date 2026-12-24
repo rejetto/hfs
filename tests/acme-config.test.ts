@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { serverRuntime, compiledServer } from './server'
 import { once } from 'node:events'
-import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises'
+import { chmod, mkdtemp, mkdir, writeFile, readFile, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -25,7 +25,7 @@ exports.init = api => {
 }
 `)
     await writeFile(join(cwd, 'config.yaml'), yaml.stringify({ port: 0, listen_interface: '127.0.0.1', open_browser_at_start: false,
-        enable_plugins: ['test-dns'], log: '', error_log: '', upnp: false }))
+        enable_plugins: ['test-dns'], log: '', error_log: '', upnp_enabled: false }))
     const mockIssuer = join(cwd, 'mock-issuer.cjs')
     await writeFile(mockIssuer, `
 let issued = 0
@@ -39,9 +39,14 @@ require(${JSON.stringify(require.resolve('@rejetto/acme-client', { paths: [resol
     const saved = await first.api('set_acme', { settings })
     assert.deepEqual(saved.dns[0].credentials, { token: 'secret-one' })
     // the second issuance overwrites the same watched paths as the first
-    for (const pem of rootCertificates.slice(0, 2)) {
+    const key = join(cwd, 'acme.key')
+    for (const [i, pem] of rootCertificates.slice(0, 2).entries()) {
+        if (i && process.platform !== 'win32')
+            await chmod(key, 0o644)
         await first.api('make_cert', { domain: '*.example.test' })
         assert.equal((await first.api('get_cert')).validTo, new X509Certificate(pem).validTo)
+        if (process.platform !== 'win32')
+            assert.equal((await stat(key)).mode & 0o777, 0o600)
     }
     settings.dns[0].credentials.token = ''
     const cleared = await first.api('set_acme', { settings })

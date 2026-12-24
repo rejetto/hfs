@@ -1,6 +1,6 @@
 import { apiAssertTypes } from './misc'
 import { ApiHandlers } from './apiMiddleware'
-import { writeFile } from 'fs/promises'
+import { saveCertificate } from './certificateFiles'
 import { pki } from 'node-forge'
 import { setConfig } from './config'
 
@@ -30,9 +30,7 @@ export default {
         }
         if (!fileName)
             return ret
-        const configs = { cert: fileName + '.cer', private_key: fileName + '.key' }
-        await writeFile(configs.private_key, ret.private_key)
-        await writeFile(configs.cert, ret.cert)
+        const configs = await saveCertificate(fileName, ret.cert, ret.private_key)
         await setConfig(configs)
         return configs
     }

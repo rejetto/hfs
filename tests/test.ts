@@ -1,6 +1,7 @@
 import './id3.test'
 import './acme-dns.test'
 import './acme-dns-providers.test'
+import './certificate-files.test'
 import './filename-normalization.test'
 import './antibrute-expiry.test'
 import './path-root.test'
