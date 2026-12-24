@@ -33,7 +33,8 @@ import { once } from 'events'
 import { QuickZipStream } from '../src/QuickZipStream'
 import { XMLValidator } from 'fast-xml-parser'
 import { BASIC_AUTHENTICATE_HEADER, DOWNLOAD_ONLY, MB, PLUGIN_MAIN_FILE } from '../src/cross'
-import { ClientRequest, createServer, request as httpRequest } from 'http'
+import { Agent, ClientRequest, createServer, request as httpRequest } from 'http'
+import { connect } from 'node:net'
 import fswin from 'fswin'
 import { tmpdir } from 'os'
 import { i18nFromTranslations } from '../src/i18n'
@@ -335,6 +336,63 @@ describe('basics', () => {
         assert.ok(proxy.request.includes('X-Probe: first\r\nX-Probe: second\r\n'))
         const again = await reqApi('get_status', {}, 200, { auth, jar: {} })()
         assert.deepEqual(again.proxyDetected, proxy)
+    })
+    test('block closes existing and new connections before HTTP headers', async t => {
+        const adminReq = { auth, jar: {} }
+        const old = await reqApi('get_config', { only: ['block'] }, 200, adminReq)()
+        // keep the IPv6 admin connection available to restore the rules
+        const ip = '127.0.0.1'
+        const idle = connect(TEST_PORT, ip)
+        t.after(() => idle.destroy())
+        await once(idle, 'connect')
+        try {
+            await Promise.all([
+                once(idle, 'close', { signal: AbortSignal.timeout(3000) }),
+                reqApi('set_config', { values: { block: [...old.block, { ip }] } }, 200, adminReq)(),
+            ])
+            const blocked = connect(TEST_PORT, ip)
+            t.after(() => blocked.destroy())
+            await once(blocked, 'close', { signal: AbortSignal.timeout(3000) })
+        }
+        finally {
+            await reqApi('set_config', { values: old }, 200, adminReq)()
+        }
+    })
+    test('block rechecks an idle connection when proxy and IP rules change', async t => {
+        const adminReq = { auth, jar: {} }
+        const old = await reqApi('get_config', { only: ['block', 'proxies'] }, 200, adminReq)()
+        try {
+            await reqApi('set_config', { values: { block: [...old.block, { ip: '192.0.2.1' }] } }, 200, adminReq)()
+            const pending = httpRequest(BASE_URL_127 + '/f2/alfa.txt', { agent: false })
+            t.after(() => pending.destroy())
+            const [socket] = await once(pending, 'socket')
+            await once(socket, 'connect')
+            await reqApi('set_config', { values: { proxies: 1, block: [...old.block, { ip: '127.0.0.1' }] } }, 200, adminReq)()
+            // without a forwarded address the client IP is still the socket IP
+            await assert.rejects(once(pending.end(), 'response'), { code: 'ECONNRESET' })
+        }
+        finally {
+            await reqApi('set_config', { values: old }, 200, adminReq)()
+        }
+    })
+    test('block checks the forwarded client on a reused proxy connection', async t => {
+        const adminReq = { auth, jar: {} }
+        const old = await reqApi('get_config', { only: ['block', 'proxies'] }, 200, adminReq)()
+        const agent = new Agent({ keepAlive: true })
+        t.after(() => agent.destroy())
+        try {
+            await reqApi('set_config', { values: {
+                proxies: 1, block: [...old.block, { ip: '127.0.0.1|198.51.100.19' }],
+            } }, 200, adminReq)()
+            const url = BASE_URL_127 + '/f2/alfa.txt'
+            await httpWithBody(url, { agent, headers: { 'x-forwarded-for': '192.0.2.1' } })
+            const blocked = httpRequest(url, { agent, headers: { 'x-forwarded-for': '198.51.100.19' } })
+            await assert.rejects(once(blocked.end(), 'response'), { code: 'ECONNRESET' })
+            assert.ok(blocked.reusedSocket)
+        }
+        finally {
+            await reqApi('set_config', { values: old }, 200, adminReq)()
+        }
     })
     test('blocked IP is rejected before credential side effects', async () => {
         const adminReq = { auth, jar: {} }

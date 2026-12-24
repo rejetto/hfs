@@ -22,6 +22,10 @@ import { isIP } from 'net'
 
 let acmeOngoing = false
 const acmeTokens: Dict<string> = {}
+export function hasAcmeHttpChallenge() {
+    return acmeOngoing && Object.keys(acmeTokens).length > 0
+}
+
 const acmeListener = (req: IncomingMessage, res: ServerResponse) => { // node listener
     const BASE = '/.well-known/acme-challenge/'
     if (!req.url?.startsWith(BASE)) return

@@ -6,7 +6,7 @@ import _ from 'lodash'
 import { findDefined, haveTimeout, normalizeHost } from './cross'
 import { httpString } from './util-http'
 
-let activeSelfChecks = 0
+export let activeSelfChecks = 0
 
 const CHECK_URL = SPECIAL_URI + 'self-check'
 export const selfCheckMiddleware: Middleware = (ctx, next) => {

@@ -1,30 +1,49 @@
 // This file is part of HFS - Copyright 2021-2023, Massimo Melina <a@rejetto.com> - License https://www.gnu.org/licenses/gpl-3.0.txt
 
-import { defineConfig } from './config'
-import { disconnect, getConnections } from './connections'
-import { normalizeIp, CFG, makeNetMatcher, MINUTE, onlyTruthy } from './misc'
-import { isIP, Socket } from 'net'
+import { defineConfig, getConfig } from './config'
+import { Connection, disconnect, getConnections } from './connections'
+import { CFG, makeNetMatcher, MINUTE, onlyTruthy } from './misc'
+import { isIP } from 'net'
 import _ from 'lodash'
+import events from './events'
+import { activeSelfChecks } from './selfCheck'
+import { hasAcmeHttpChallenge } from './acme'
 
 export interface BlockingRule { ip: string, comment?: string, expire?: Date, disabled?: boolean }
 
 export const block = defineConfig(CFG.block, [] as BlockingRule[], rules => {
     const now = new Date()
-    const ret = !Array.isArray(rules) ? []
+    return !Array.isArray(rules) ? []
         : onlyTruthy(rules.map(rule => {
             rule.expire &&= new Date(rule.expire)
             return !rule.disabled && (rule.expire || now) >= now && makeNetMatcher(rule.ip)
         }))
-    setTimeout(() => { // wait until defineConfig has stored the newly compiled rules, because applyBlock uses isBlocked, that uses block.compiled
-        for (const { socket, ip } of getConnections()) // reapply new block to existing connections
-            applyBlock(socket, ip)
-    })
-    return ret
 })
 
-export function applyBlock(socket: Socket, ip=normalizeIp(socket.remoteAddress||'')) {
+const checkedIp = Symbol('checkedIp')
+events.on('connection', applyBlock)
+events.on('connectionUpdated', (conn: Connection) => {
+    // a proxy can reuse one connection for different clients
+    if (conn.ctx && conn.ctx.ip !== conn[checkedIp])
+        applyBlock(conn)
+})
+block.sub(() => {
+    for (const conn of getConnections()) {
+        // invalidate the old decision even when the new check must wait for headers
+        conn[checkedIp] = undefined
+        applyBlock(conn)
+    }
+})
+
+function applyBlock(conn: Connection) {
+    const { ctx } = conn
+    if (!block.compiled().length || ctx?.state.skipFilters) return
+    // wait for headers when the client IP or a self-check/ACME exemption depends on the request
+    if (!ctx && (getConfig(CFG.proxies) > 0 || activeSelfChecks || hasAcmeHttpChallenge())) return
+    const ip = conn.ip
+    conn[checkedIp] = ip
     if (ip && isBlocked(ip))
-        return disconnect(socket, 'block-ip')
+        disconnect(ctx ?? conn, 'block-ip')
 }
 
 export function isBlocked(ip: string) {

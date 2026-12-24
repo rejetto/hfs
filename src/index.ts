@@ -11,7 +11,7 @@ import { frontEndApis } from './frontEndApis'
 import { logMw } from './log'
 import { pluginsMiddleware, pluginPublicRoutesMiddleware } from './plugins'
 import { throttler } from './throttler'
-import { blockFilter, gzipper, someSecurity, prepareConnection, prepareState, paramsDecoder, sessionMiddleware } from './middlewares'
+import { gzipper, someSecurity, prepareConnection, prepareState, paramsDecoder, sessionMiddleware } from './middlewares'
 import { serveSharedFiles, guiFilesMiddleware } from './serveGuiAndSharedFiles'
 import { webdav } from './webdav'
 import './listen'
@@ -51,7 +51,6 @@ app.use(apiWebSocketMiddleware)
     .use(selfCheckMiddleware)
     .use(acmeMiddleware)
     .use(prepareConnection)
-    .use(blockFilter) // denied clients must not reach credential verification or its session/account side effects
     .use(geoFilter)
     .use(prepareState)
     .use(trackIpsMw)

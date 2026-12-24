@@ -4,7 +4,6 @@ import compress from 'koa-compress'
 import Koa from 'koa'
 import { API_URI, DEV, HTTP_TEMPORARY_REDIRECT_KEEP_METHOD, HTTP_UNAUTHORIZED } from './const'
 import { ALLOW_SESSION_IP_CHANGE, CFG, DAY, escapeHTML, hasDirTraversal, isLocalHost, netMatches, normalizeHost, normalizeIp, readRequestBodyLimited, splitAt, try_, tryJson, urlHasHost } from './misc'
-import { applyBlock } from './block'
 import { Account, accountCanLogin, accounts, getAccount, getFromAccount } from './perm'
 import { Connection, socket2connection, updateConnectionForCtx } from './connections'
 import { clearTextLogin, setLoggedIn } from './auth'
@@ -105,11 +104,10 @@ export const prepareConnection: Koa.Middleware = (ctx, next) => {
     ctx.request.ip = normalizeIp(ctx.ip)
     ctx.state.connection = socket2connection(ctx.socket)!
     updateConnectionForCtx(ctx)
-    return next()
+    // connection listeners can disconnect a forwarded client before authentication
+    if (!ctx.isAborted())
+        return next()
 }
-
-export const blockFilter: Koa.Middleware = (ctx, next) =>
-    !ctx.state.skipFilters && applyBlock(ctx.socket, ctx.ip) || next()
 
 function enforceSessionIp(ctx: Koa.Context) {
     const s = ctx.session
