@@ -123,6 +123,35 @@ describe('isolated servers', { concurrency: 4 }, () => {
 })
 
 describe('http utilities', () => {
+    test('httpStream follows redirects but preserves ACME resource locations', async t => {
+        const server = createServer((req, res) => {
+            req.resume()
+            if (req.url === '/account') {
+                res.writeHead(405)
+                return res.end("Method not allowed")
+            }
+            res.writeHead(Number(req.url!.slice(1)), { Location: '/account' })
+            res.end('{"status":"valid"}')
+        })
+        server.listen(0, '127.0.0.1')
+        await once(server, 'listening')
+        t.after(() => server.close())
+        const address = server.address()
+        assert(address && typeof address !== 'string')
+        const url = `http://127.0.0.1:${address.port}/`
+        const options = { body: { payload: 'test' }, headers: { 'Content-Type': 'application/jose+json' }, httpThrow: false }
+        for (const status of [201, 200, 304, 400]) {
+            const response = await httpWithBody(url + status, options)
+            assert.equal(response.statusCode, status)
+            assert.equal(response.headers.location, '/account')
+            if (status !== 304)
+                assert.equal(response.body?.toString(), '{"status":"valid"}')
+        }
+        for (const status of [300, 301, 302, 303, 307, 308])
+            assert.equal((await httpWithBody(url + status, options)).statusCode, 405)
+        assert.equal((await httpWithBody(url + 302, { ...options, noRedirect: true })).statusCode, 302)
+    })
+
     test('httpStream preserves explicit Content-Type for JSON bodies', async t => {
         const server = createServer((req, res) => {
             req.resume()

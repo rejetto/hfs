@@ -141,7 +141,8 @@ export function httpStream(url: string, { body, proxy, jar, noRedirect, hideQuer
             if (!res.statusCode || httpThrow && res.statusCode >= 400)
                 return fail(String(res.statusCode), res)
             let r = res.headers.location
-            if (r && !noRedirect) {
+            // ACME uses Location to identify the account or order, even on successful responses
+            if (r && !noRedirect && [300, 301, 302, 303, 307, 308].includes(res.statusCode)) {
                 const dest = new URL(r, url) // rewrite in case r is just a path, and thus relative to the current url
                 r = dest.toString()
                 const src = new URL(url)
