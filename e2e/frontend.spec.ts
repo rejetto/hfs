@@ -1101,10 +1101,51 @@ test('plugin resolves a Unicode file element to its entry', async ({ page, brows
     }
 })
 
+function silentWav(samples = 1) {
+    const header = Buffer.from('UklGRiUAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQEAAAA=', 'base64')
+    header.writeUInt32LE(36 + samples, 4)
+    header.writeUInt32LE(samples, 40)
+    return Buffer.concat([header, Buffer.alloc(samples, 128)])
+}
+
+async function openAudioPlayer(page: Page, names: string[]) {
+    const wav = silentWav(8000 * 20)
+    await page.route('**/*.wav', route => route.fulfill({
+        contentType: 'audio/wav', headers: { 'Accept-Ranges': 'bytes' }, body: wav,
+    }))
+    await gotoFrontend(page)
+    await page.evaluate(names => {
+        const HFS = (window as any).HFS
+        HFS.state.list = names.map(name => new HFS.DirEntry(name, { s: 100 }))
+    }, names)
+    await page.getByRole('link', { name: names[0] }).click()
+    await page.getByRole('link', { name: 'Show' }).click()
+    const player = page.locator('.file-show')
+    const audio = player.locator('audio.showing')
+    return { player, audio }
+}
+
+test('file show plays audio without AbortController or a promise from play()', async ({ page }) => {
+    await page.addInitScript(() => {
+        // Firefox 52 has neither API
+        Reflect.deleteProperty(window, 'AbortController')
+        const play = HTMLMediaElement.prototype.play
+        Object.defineProperty(HTMLMediaElement.prototype, 'play', {
+            value(this: HTMLMediaElement) { void play.call(this) },
+        })
+    })
+    const errors: Error[] = []
+    page.on('pageerror', err => errors.push(err))
+    const { audio } = await openAudioPlayer(page, ['legacy.wav'])
+    await expect(audio).toHaveJSProperty('duration', 20)
+    await expect(audio).toHaveJSProperty('paused', false)
+    expect(errors).toEqual([])
+})
+
 test('file show does not advance ended media while auto-play is off', async ({ page, browserName }) => {
     if (browserName !== 'chromium') return
     const names = ['show-ended-a.wav', 'show-ended-b.wav']
-    const wav = Buffer.from('UklGRiUAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQEAAACA', 'base64')
+    const wav = silentWav()
     fs.mkdirSync('tests/tmp', { recursive: true })
     names.forEach(name => fs.writeFileSync(`tests/tmp/${name}`, wav))
     await page.addInitScript(() => { HTMLMediaElement.prototype.play = async () => {} })

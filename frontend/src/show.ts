@@ -112,8 +112,11 @@ export function fileShow(entry: DirEntry, { startPlaying=false, startShuffle=fal
             const [reload, setReload] = useState(0)
             const [checking, setChecking] = useState(false)
             const retried = useRef(false)
-            const probe = useMemo(() => ({ controller: new AbortController(), pending: false }), [cur, reload])
-            useEffect(() => () => probe.controller.abort(), [probe]) // cancel only this attempt, not a new file's probe started before cleanup
+            const attempt = useMemo(() => ({
+                controller: window.AbortController && new AbortController(),
+                probing: false, aborted: false,
+            }), [cur, reload])
+            useEffect(() => abortAttempt, [attempt]) // cancel only this attempt, not a new file's probe started before cleanup
             const containerRef = useRef<HTMLDivElement>()
             const mainRef = useRef<HTMLDivElement>()
             useEffect(() => { scrollY(-1E9) }, [cur])
@@ -132,7 +135,7 @@ export function fileShow(entry: DirEntry, { startPlaying=false, startShuffle=fal
                 justOpen = false
                 if (!showElement || failed || checking || !autoPlaying && !playOnOpen) return
                 if (showElement instanceof HTMLMediaElement) {
-                    showElement.play().catch(playFailed)
+                    void showElement.play()?.catch(playFailed)
                     if (autoPlaying)
                         return domOn('ended', goNext, { target: showElement })
                     return
@@ -275,16 +278,20 @@ export function fileShow(entry: DirEntry, { startPlaying=false, startShuffle=fal
                 next ? goTo(next) : close()
             }
 
+            function abortAttempt() {
+                attempt.aborted = true // Firefox 52 cannot cancel fetch, but we can still ignore stale results
+                attempt.controller?.abort()
+            }
+
             async function onError() {
                 if (!component) return loadingFailed()
-                const { controller } = probe
-                if (probe.pending || controller.signal.aborted) return
-                probe.pending = true
+                if (attempt.probing || attempt.aborted) return
+                attempt.probing = true
                 setChecking(true)
                 // media error events hide HTTP status; HEAD checks the current limit without downloading the file
-                const response = await fetch(cur.uri, { method: 'HEAD', cache: 'no-store', signal: controller.signal }).catch(() => undefined)
-                if (controller.signal.aborted || getCur() !== cur) return
-                probe.pending = false
+                const response = await fetch(cur.uri, { method: 'HEAD', cache: 'no-store', signal: attempt.controller?.signal }).catch(() => undefined)
+                if (attempt.aborted || getCur() !== cur) return
+                attempt.probing = false
                 setChecking(false)
                 if (response?.status === 429) {
                     setAutoPlaying(false)
@@ -383,7 +390,7 @@ export function fileShow(entry: DirEntry, { startPlaying=false, startShuffle=fal
             }
 
             function goTo(to: typeof cur) {
-                if (to !== cur) probe.controller.abort()
+                if (to !== cur) abortAttempt()
                 setChecking(false)
                 retried.current = false
                 setLimited(false)
