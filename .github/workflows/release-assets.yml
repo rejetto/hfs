@@ -176,11 +176,10 @@ jobs:
           - { target: linux-x64, runner: ubuntu-latest, script: dist-bin-linux }
           - { target: linux-arm64, runner: ubuntu-24.04-arm, script: dist-bin-linux-arm }
           - { target: mac-x64, runner: macos-15-intel, script: dist-bin-mac }
-          - { target: mac-arm64, runner: macos-15, script: dist-bin-mac-arm }
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
-    steps:
+    steps: &unix_steps
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
@@ -212,9 +211,23 @@ jobs:
           path: dist/hfs-${{ matrix.target }}-*.zip
           if-no-files-found: error
 
+  # hosted ARM runners can be unavailable before any step runs, so keep this result separate
+  mac-arm64:
+    if: inputs.include_unix
+    needs: windows
+    continue-on-error: true
+    strategy:
+      matrix:
+        include:
+          - { target: mac-arm64, runner: macos-15, script: dist-bin-mac-arm }
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    steps: *unix_steps
+
   release:
     runs-on: ubuntu-latest
-    needs: [windows, unix]
+    needs: [windows, unix, mac-arm64]
     # a skipped Unix job is expected for Windows-only releases
     if: ${{ !cancelled() && needs.windows.result == 'success' && (!inputs.include_unix || needs.unix.result == 'success') }}
     permissions:
@@ -226,6 +239,13 @@ jobs:
           pattern: release-assets-*
           merge-multiple: true
           path: release-assets
+
+      - name: Warn if the Mac ARM64 package is missing
+        if: inputs.include_unix
+        run: |
+          if ! compgen -G 'release-assets/hfs-mac-arm64-*.zip' > /dev/null; then
+            echo "::warning::Mac ARM64 is missing. Attach the ZIP manually before publishing."
+          fi
 
       - name: Normalize release title
         id: release_title
