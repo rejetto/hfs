@@ -101,7 +101,8 @@ const execP = (cmd: string) => promisify(exec)(cmd).then(x => x.stdout)
 const srp6aNimbusRoutines = new srp.SRPRoutines(new srp.SRPParameters())
 
 // these tests use separate child processes, temporary directories and ports; shared-server tests stay serial
-describe('isolated servers', { concurrency: 4 }, () => {
+// limit concurrency to two because four parallel servers caused timeouts with x64 Bun on Windows ARM
+describe('isolated servers', { concurrency: 2 }, () => {
     // start the longest test first so its reload waits overlap other tests
     require('./plugin-server-cleanup.test')
     require('./vfs-masks.test')
