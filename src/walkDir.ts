@@ -13,6 +13,7 @@ import fswin from 'fswin'
 import { statWithTimeout } from './util-files'
 import { getCachedDirectory } from './directoryCache'
 import { ApiError } from './ApiError'
+import { isExcludedPath } from './pathExclusions'
 
 interface DirStreamEntry extends Dirent {
     closingBranch?: Promise<string>
@@ -46,6 +47,7 @@ export async function walkDir(path: string, { depth = 0, hidden = true, parallel
     diskOnly?: boolean,
     rootStats?: Stats,
 }, cb: (e: DirStreamEntry, parentHasDescriptIon: boolean | undefined, parentPath: string) => Promisable<void | null | false>) {
+    if (isExcludedPath(path)) return
     let nextYield = useCache ? performance.now() + CACHED_WALK_SLICE_MS : 0
     let pendingYield: Promise<void> | undefined
     const rootCached = useCache && await getCachedDirectory(path)
@@ -114,6 +116,7 @@ export async function walkDir(path: string, { depth = 0, hidden = true, parallel
                     ? await opendir(base) : directorySnapshot(base, isStopped))
                 for await (let entry of entries) {
                     if (isStopped()) break
+                    if (isExcludedPath(entry.name)) continue
                     const attributes = IS_WINDOWS && !pluginIterator
                         ? await windowsEntryAttributes(join(base, entry.name)) : undefined
                     if (attributes === null) {
@@ -162,6 +165,8 @@ export async function walkDir(path: string, { depth = 0, hidden = true, parallel
         return { branchDone }
 
         async function work(entry: DirStreamEntry, isSymlink=false) {
+            const target = isSymlink ? await realpath(join(base, entry.name)).catch(ignorePathError) : undefined
+            if (target && isExcludedPath(target)) return
             entry.isLink = isSymlink
             entry.hidden ??= !IS_WINDOWS && entry.name.startsWith('.')
             entry.path = (relativePath && relativePath + '/') + entry.name
@@ -173,11 +178,9 @@ export async function walkDir(path: string, { depth = 0, hidden = true, parallel
             if (res === null) return stopped = true
             if (res === false) return
             if (!depth || !entry.isDirectory()) return
-            const entryPath = join(base, entry.name)
             if (isSymlink) {
                 // compare only with ancestors so separate links to the same folder still work
-                const [target, ...ancestors] = await Promise.all(
-                    [entryPath, ...ancestorPaths].map(x => realpath(x).catch(ignorePathError)))
+                const ancestors = await Promise.all(ancestorPaths.map(x => realpath(x).catch(ignorePathError)))
                 if (!target || ancestors.includes(target)) {
                     // release the VFS state here because this branch will never be opened
                     onDirectoryEnd?.(entry.path)
@@ -188,7 +191,7 @@ export async function walkDir(path: string, { depth = 0, hidden = true, parallel
             subDirsDone.add(branchDone)
             void branchDone.then(() => subDirsDone.delete(branchDone))
             const job = () =>
-                readDir(entry.path, depth - 1, [...ancestorPaths, entryPath]) // recur
+                readDir(entry.path, depth - 1, [...ancestorPaths, join(base, entry.name)]) // recur
                     .catch(error => {
                         // resource exhaustion must abort the listing instead of omitting the subtree
                         if (error instanceof ApiError || isFatalDirectoryWalkError(error)) stopWithError(error)

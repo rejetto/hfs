@@ -13,6 +13,7 @@ import { walkDir } from './walkDir'
 import { detectNetworkPaths } from './networkPaths'
 import { getNodeName, vfs } from './vfs'
 import { DESCRIPT_ION } from './comments'
+import { isExcludedPath } from './pathExclusions'
 
 export type CachedEntry = {
     name: string
@@ -434,6 +435,7 @@ async function run(current: Session) {
                 const source = path
                 try {
                     const physical = normalizeCachePath(await realpath(path))
+                    if (isExcludedPath(physical)) return
                     const linkedRoot = physical !== source && !current.plan.modes.has(source)
                         ? cacheBoundary(current.boundaries, physical) : undefined
                     if (linkedRoot && !current.boundaries.get(linkedRoot)) return
@@ -693,6 +695,8 @@ function ensureWatcher(current: Session, path: string) {
             if (session !== current) return
             if (filename) {
                 const changed = normalizeCachePath(join(path, String(filename)))
+                // recursive watchers can queue a directory that the initial walk skipped
+                if (isExcludedPath(changed)) return
                 // NTFS can report our own directory read as a change to its last access time
                 if (event === 'change' && current.reading?.path === changed && current.reading.stats) {
                     const before = current.reading.stats

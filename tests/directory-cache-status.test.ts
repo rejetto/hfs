@@ -1,7 +1,9 @@
 import test from 'node:test'
 import yaml from 'yaml'
 import fswin from 'fswin'
+import unzipper from 'unzipper'
 import { directoryCachePlan, normalizeCachePath } from '../src/directoryCachePlan'
+import { isExcludedPath } from '../src/pathExclusions'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -10,6 +12,14 @@ import { tmpdir } from 'node:os'
 import { join, resolve, toNamespacedPath } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { normalizeFilenameForPlatform } from '../src/cross'
+
+test('path exclusions match only whole components regardless of case', () => {
+    for (const path of ['$RECYCLE.BIN', '/volume/$recycle.bin/', join('volume', '$Recycle.Bin', 'user')])
+        assert.ok(isExcludedPath(path), path)
+    for (const path of ['recycle.bin', '$RECYCLE-BIN', 'my$recycle.bin', '$recycle.bin.old', '/dir/$recycle.bin2/file'])
+        assert.ok(!isExcludedPath(path), path)
+    assert.equal(isExcludedPath('volume\\$recycle.bin\\user'), process.platform === 'win32')
+})
 
 test('cache status counts complete snapshots and includes active recursive scans', { timeout: 30000 }, async t => {
     const cwd = await realpath(await mkdtemp(join(tmpdir(), 'hfs-cache-status-')))
@@ -475,6 +485,59 @@ metadata[method] = async function(path, ...args) {
             assert.equal(await listed('/', hidden, cache), false)
             assert.ok(await listed('/' + subfolder + '/', name, cache))
         }
+    })
+
+    await t.test('the recycle bin stays out of shares and cache even when hidden files are shown', async t => {
+        const root = join(baseDir, 'volume')
+        const bin = join(root, '$ReCyClE.BiN')
+        const nested = join(bin, 'user')
+        await mkdir(nested, { recursive: true })
+        await writeFile(join(nested, 'discarded.txt'), '')
+        await writeFile(join(root, '$RECYCLE.BIN.txt'), '')
+        await symlink(nested, join(root, 'link'), linkType)
+        const vfs = { source: root, directory_cache: 'watch', can_upload: true, can_archive: true,
+            children: [{ name: 'alias', source: nested }] }
+        t.after(async () => { await api('set_config', { values: { show_hidden_files: false, force_webdav_login: true } }) })
+        await api('set_config', { values: { vfs, show_hidden_files: true, force_webdav_login: false } })
+        await idle()
+        assert.equal((await status()).directories, 1)
+        assert.equal((await status()).entries, 1)
+        for (const cache of [undefined, 'no']) {
+            const { list } = await api('get_file_list', { uri: '/', cache })
+            assert.deepEqual(list.map(({ n }: { n: string }) => n), ['$RECYCLE.BIN.txt'])
+            assert.deepEqual((await api('get_file_list', { cache, search: 'discarded.txt' })).list, [])
+        }
+        for (const path of ['%24ReCyClE.BiN/user', 'alias', 'link'])
+            assert.equal((await fetch(base + '/' + path + '/discarded.txt')).status, 404, path)
+        const archive = await unzipper.Open.buffer(Buffer.from(await (await fetch(base + '/?get=zip')).arrayBuffer()))
+        assert.deepEqual(archive.files.map(file => file.path), ['$RECYCLE.BIN.txt'])
+        const dav = await fetch(base + '/', { method: 'PROPFIND', headers: { depth: 'infinity' } })
+        assert.equal(dav.status, 207)
+        assert.doesNotMatch(await dav.text(), /discarded\.txt|recycle\.bin\//i)
+        assert.equal((await fetch(base + '/$recycle.bin/new.txt', { method: 'PUT', body: 'test' })).status, 404)
+        await writeFile(join(nested, 'later.txt'), '')
+        await writeFile(join(root, 'visible.txt'), '')
+        await waitFor(() => listed('/', 'visible.txt'))
+        await idle()
+        const afterWrite = await status()
+        assert.equal(afterWrite.directories, 1)
+        assert.equal(afterWrite.entries, 2)
+        assert.deepEqual(afterWrite.problems, [])
+        await api('refresh_directory_cache')
+        await idle()
+        assert.equal((await status()).directories, 1)
+
+        const link = join(root, 'link')
+        const children = [
+            { name: 'lazy', source: link, see_without_probing: true },
+            { name: 'mixed', source: link, children: [{ name: 'virtual' }] },
+        ]
+        await api('set_config', { values: { vfs: { directory_cache: 'watch', children } } })
+        await idle()
+        assert.equal((await status()).directories, 0)
+        assert.deepEqual(await watchers(root), [])
+        assert.ok(await listed('/', 'lazy/'))
+        assert.deepEqual((await api('get_file_list', { search: 'discarded.txt' })).list, [])
     })
 
     await t.test('missing watcher warns until refresh and a deleted subfolder leaves no warning', async () => {

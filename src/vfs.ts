@@ -25,6 +25,7 @@ import { ctxAdminAccess } from './adminApis'
 import { canAccessUnfinishedUpload, grantUploadOwnerDelete } from './uploadOwners'
 import { getDirectoryCacheState } from './directoryCache'
 import { ApiError } from './ApiError'
+import { isExcludedPath, resolvesToExcludedPath } from './pathExclusions'
 
 const showHiddenFiles = defineConfig<boolean | typeof DOWNLOAD_ONLY>(CFG.show_hidden_files, false,
     v => v === DOWNLOAD_ONLY ? DOWNLOAD_ONLY : v) // reuse the internalized literal so V8 can compare string identity at runtime
@@ -197,7 +198,7 @@ export async function urlToNode(
     let nextSlash = url.indexOf('/', initialSlashes)
     const slice = url.slice(initialSlashes, nextSlash < 0 ? undefined : nextSlash)
     if (!slice)
-        return !ctx || await canAccessUnfinishedUpload(parent, ctx) ? parent : undefined
+        return !ctx || await canAccess(parent, ctx) ? parent : undefined
     const name = safeDecodeURIComponent(slice, '')
     if (!name) // failed decoding
         return
@@ -207,7 +208,7 @@ export async function urlToNode(
     const ret = await getNodeByName(name, parent, assumeFolder)
     if (!ret)
         return
-    if (ctx && !await canAccessUnfinishedUpload(ret, ctx))
+    if (ctx && !await canAccess(ret, ctx, Boolean(rest || ret.original)))
         return
     const hiddenMode = showHiddenFiles.compiled()
     if (!ret.original && ret.source && hiddenMode !== true && await isHiddenFile(ret.source)) {
@@ -221,6 +222,13 @@ export async function urlToNode(
         if (!options.allowMissing && await setIsFolder(ret) === undefined)  // undefined = not found on disk
             return
     return ret
+
+    async function canAccess(node: VfsNodeWithPath, ctx: Koa.Context, intermediate=false) {
+        if (isExcludedPath(node.vfsSegment) || isExcludedPath(node.source)) return false
+        // resolving the final path covers parent links too, unless the destination may not exist yet
+        if (node.source && (!intermediate || options.allowMissing) && await resolvesToExcludedPath(node.source)) return false
+        return canAccessUnfinishedUpload(node, ctx)
+    }
 }
 
 export async function nodeStats(node: VfsNode) {
@@ -631,6 +639,7 @@ export async function* walkNode(parent: VfsNodeWithPath, options: WalkNodeOption
                     const evaluatedParent = diskFolders.get(parentPath)
                     if (!evaluatedParent) return false
                     const virtualName = evaluatedParent.node.rename?.[physicalName] || physicalName
+                    if (virtualName !== physicalName && isExcludedPath(virtualName)) return false
                     const virtualPath = evaluatedParent.virtualPath
                         ? evaluatedParent.virtualPath + '/' + virtualName
                         : virtualName
@@ -690,6 +699,7 @@ export async function* walkNode(parent: VfsNodeWithPath, options: WalkNodeOption
             for (const child of pendingChildren) {
                 if (stream.destroyed || ctx?.isAborted()) return
                 const nodeName = getNodeName(child)
+                if (isExcludedPath(nodeName) || isExcludedPath(child.source)) continue
                 const name = prefixPath + nodeName
                 const item = setVfsPath({ ...child, original: child, name, parent }, nodeName, parent)
                 const isFolder = nodeIsFolder(child)
@@ -698,16 +708,20 @@ export async function* walkNode(parent: VfsNodeWithPath, options: WalkNodeOption
                 applyParentMasks(item, parent, nodeName)
                 inheritFromParent(item)
                 if (!await visible(item)) continue
-                if (item.source && !item.children?.length && !item.see_without_probing) {
+                const recurse = depth && isFolder && !cantRecur(item)
+                // a folder shown without probing still needs its target checked before a recursive walk
+                const probe = !item.children?.length && !item.see_without_probing
+                if (item.source && (probe || recurse)) {
                     const cached = useCache ? getDirectoryCacheState(item.source) : undefined
-                    if (cached === false) continue // a watched parent will retry when an unavailable source appears
-                    if (cached !== true)
+                    if (probe && cached === false) continue // a watched parent will retry when an unavailable source appears
+                    if (probe && cached !== true)
                         try { await statWithTimeout(item.source) }
                         catch { continue }
+                    if (cached !== true && await resolvesToExcludedPath(item.source)) continue
                 }
                 if (matches && canEmit(item, isFolder) && !await emit(item)) return
-                if (!depth || !isFolder || cantRecur(item)) continue
-                visitLater.push([item, name]) // prioritize siblings
+                if (recurse)
+                    visitLater.push([item, name]) // prioritize siblings
             }
         }
 

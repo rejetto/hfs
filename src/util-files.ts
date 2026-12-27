@@ -13,6 +13,7 @@ import { expiringCache } from './expiringCache'
 import { getStatWorker } from './stat'
 import unzipper from 'unzipper'
 import { warnIfUnicodePathError } from './filePathErrors'
+import { isExcludedPath } from './pathExclusions'
 
 const fileTimeout = defineConfig(CFG.file_timeout, 3, x => x * 1000)
 // a smart (and a bit arbitrary) way to decide if we need the stat-workers functionality. Without it, we may be a bit faster. We'll see with experience if we need a dedicated configuration.
@@ -207,7 +208,7 @@ export async function createSafeWriteStream(path: string, options?: Parameters<t
 }
 
 export function isValidFileName(name: string, acceptUnreadable=false) {
-    return name && name !== '.' && !(IS_WINDOWS ? !isValidWindowsFileName(name) : /\//.test(name)) && !hasDirTraversal(name)
+    return name && name !== '.' && !isExcludedPath(name) && !(IS_WINDOWS ? !isValidWindowsFileName(name) : /\//.test(name)) && !hasDirTraversal(name)
         && (acceptUnreadable || !/[\u0000-\u001F\u007F]/.test(name))
 }
 

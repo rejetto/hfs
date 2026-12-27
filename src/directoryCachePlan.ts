@@ -1,6 +1,7 @@
 import { dirname, resolve } from 'node:path'
 import { DIRECTORY_CACHE_MODES, type DirectoryCache, normalizeFilenameForPlatform, pathEncode } from './cross'
 import type { VfsNodeStored } from './vfs'
+import { isExcludedPath } from './pathExclusions'
 
 export function normalizeCachePath(path: string) {
     path = resolve(path)
@@ -33,6 +34,7 @@ export function directoryCachePlan(root: VfsNodeStored, getName: (node: VfsNodeS
 
     function collect(node: VfsNodeStored, uri: string, inherited: DirectoryCache) {
         const paths = new Set<string>()
+        if (isExcludedPath(node.source) || isExcludedPath(node.name)) return paths
         const value = node.directory_cache ?? inherited
         const mode = DIRECTORY_CACHE_MODES.includes(value) ? value : false
         if (node.source) {

@@ -159,6 +159,7 @@ Some properties use a `Who` descriptor, with one of these values:
   - `download-only`: include them with `can_see: false`, allowing direct downloads according to the folder's permissions.
 
   Entries explicitly added to the VFS are not handled by this option.
+  HFS always excludes `$RECYCLE.BIN` and its contents from sharing and directory caches, regardless of case or platform.
   To hide an entry from listings while still allowing downloads, use `can_see: false` instead.
 - `show_uploader` who can see who uploaded files. Value is a `Who` descriptor. Default is `"admin"`.
 - `update_to_beta` includes beta versions searching for updates. Default is false.
