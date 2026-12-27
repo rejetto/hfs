@@ -1,8 +1,8 @@
 // This file is part of HFS - Copyright 2021-2023, Massimo Melina <a@rejetto.com> - License https://www.gnu.org/licenses/gpl-3.0.txt
 
-import { createElement as h, Fragment, MouseEvent, ReactElement } from 'react'
+import { createElement as h, Fragment, MouseEvent, ReactElement, useLayoutEffect, useRef } from 'react'
 import { Link } from 'wouter'
-import { getPrefixUrl, hIcon } from './misc'
+import { anyDialogOpen, getPrefixUrl, hIcon } from './misc'
 import { DirEntry, state, useSnapState } from './state'
 import { usePath, reloadList } from './useFetchList'
 import { openFileMenu } from './fileMenu'
@@ -37,8 +37,17 @@ function Breadcrumb({ path, label, current, id, disabled }: { disabled?: boolean
     if (typeof label === 'string' && label.length < 3)
         label = PAD + label + PAD
     const {t} = useI18N()
-    const { props } = useSnapState()
-    const p = (props?.can_archive ? '' : 'a') + (props?.can_delete ? 'D' : 'd')
+    const snap = useSnapState()
+    // the menu captures permissions at creation, so wait for folder properties, not the entire listing
+    const waiting = current && (snap.uri !== location.pathname || snap.loading && !snap.props)
+    const pending = useRef<MouseEvent>()
+    useLayoutEffect(() => {
+        const ev = pending.current
+        if (!ev || waiting) return
+        pending.current = undefined
+        if (current && !anyDialogOpen())
+            openMenu(ev)
+    }, [waiting])
     return h(Link, {
         className: 'breadcrumb' + (disabled ? ' disabled' : ''),
         href: path || '/',
@@ -48,26 +57,35 @@ function Breadcrumb({ path, label, current, id, disabled }: { disabled?: boolean
             if (disabled) return ev.preventDefault()
             if (!current) return
             ev.preventDefault()
-            // the prefix is already encoded and is not part of the virtual folder name
-            const folder = decodeURIComponent(path.slice(getPrefixUrl().length))
-            void openFileMenu(new DirEntry(folder, { p, comment: props?.comment }, path), ev, [
-                props?.can_upload && {
-                    id: 'create-folder',
-                    label: t`Create folder`,
-                    icon: 'folder',
-                    onClick: createFolder,
-                },
-                {
-                    id: 'reload',
-                    label: t`Reload`,
-                    icon: 'reload',
-                    onClick() {
-                        state.remoteSearch = undefined
-                        state.stopSearch?.()
-                        reloadList()
-                    }
-                }
-            ])
+            if (waiting)
+                pending.current = ev
+            else
+                openMenu(ev)
         }
     }, label)
+
+    function openMenu(ev: MouseEvent) {
+        const { props } = state
+        const p = (props?.can_archive ? '' : 'a') + (props?.can_delete ? 'D' : 'd')
+        // the prefix is already encoded and is not part of the virtual folder name
+        const folder = decodeURIComponent(path.slice(getPrefixUrl().length))
+        void openFileMenu(new DirEntry(folder, { p, comment: props?.comment }, path), ev, [
+            props?.can_upload && {
+                id: 'create-folder',
+                label: t`Create folder`,
+                icon: 'folder',
+                onClick: createFolder,
+            },
+            {
+                id: 'reload',
+                label: t`Reload`,
+                icon: 'reload',
+                onClick() {
+                    state.remoteSearch = undefined
+                    state.stopSearch?.()
+                    reloadList()
+                }
+            }
+        ])
+    }
 }

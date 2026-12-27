@@ -1,5 +1,6 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page, type WebSocketRoute } from '@playwright/test'
 import { FRONTEND_URL, gotoFrontend, password, username } from './common'
+import { pendingPromise } from '../src/cross'
 
 // simulate a mount point without changing the proxy settings of the shared test server
 async function openPrefixedRoot(page: Page, prefix: string) {
@@ -55,6 +56,19 @@ test('folder actions preserve the encoded proxy prefix exactly once', async ({ p
     await expect(page).toHaveURL(new URL(prefix + '/child/', FRONTEND_URL).href)
     await page.keyboard.press('Control+Backspace')
     await expect(page).toHaveURL(new URL(prefix + '/', FRONTEND_URL).href)
+})
+
+test('opening the current folder menu before permissions arrive keeps permitted actions', async ({ page }) => {
+    await gotoFrontend(page)
+    const connected = pendingPromise<WebSocketRoute>()
+    await page.routeWebSocket(url => url.pathname === '/~/api/get_file_list', connected.resolve)
+    await page.getByRole('link', { name: 'f1, Folder' }).click()
+    const listing = await connected
+    await page.locator('.breadcrumb').last().click()
+    listing.send(JSON.stringify([['props', { can_delete: true, can_upload: true }]]))
+    await expect(page.locator('#menu-entry-cut')).toBeVisible()
+    await expect(page.locator('#menu-entry-create-folder')).toBeVisible()
+    await listing.close({ code: 1000 })
 })
 
 test('file menu opens with synchronous plugin entries while asynchronous entries load', async ({ page }) => {
