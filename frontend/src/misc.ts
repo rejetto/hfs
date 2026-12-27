@@ -23,6 +23,10 @@ import { hfsEvent, onPluginEvent, qualifyPluginCustomRest } from '@hfs/shared/pl
 import i18n from './i18n'
 const { t, getLangs } = i18n
 
+export function parentUri(uri: string) {
+    return shared.dirname(uri.replace(/\/$/, '')) + '/'
+}
+
 export function err2msg(err: number | Error) {
     return typeof err === 'number' ? HTTP_MESSAGES[err]
         : (HTTP_MESSAGES[(err as any).code] || err.message || String(err))

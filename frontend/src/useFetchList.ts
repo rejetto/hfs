@@ -12,7 +12,7 @@ import {
     HTTP_MESSAGES, HTTP_METHOD_NOT_ALLOWED, HTTP_UNAUTHORIZED,
 } from './misc'
 import { useLocation } from 'wouter'
-import { navigate } from './App'
+import { navigate } from 'wouter/use-browser-location'
 import { closeLoginDialog } from './login'
 import { fileShow, getShowComponent } from './show'
 import i18n from './i18n'

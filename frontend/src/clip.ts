@@ -2,11 +2,11 @@ import { createElement as h, Fragment } from 'react'
 import { DirList, state, useSnapState } from './state'
 import { Btn } from './components'
 import { alertDialog, toast } from './dialog'
-import { navigate } from './App'
+import { navigate } from 'wouter/use-browser-location'
 import { apiCall } from '@hfs/shared/api'
 import { reloadList, usePath } from './useFetchList'
 import _ from 'lodash'
-import { HTTP_MESSAGES, xlate, dirname, hfsEvent } from './misc'
+import { HTTP_MESSAGES, xlate, parentUri, hfsEvent } from './misc'
 import i18n from './i18n'
 const { t, useI18N } = i18n
 
@@ -16,7 +16,7 @@ export function ClipBar() {
     const here = usePath()
     if (!clip.length)
         return null
-    const there = dirname(clip[0].uri.replace(/\/$/, '')) + '/'
+    const there = parentUri(clip[0].uri)
     const hereDecoded = safeDecodeURI(here) // location is fully encoded, while entry uris use pathEncode
     const isThere = hereDecoded === safeDecodeURI(there)
     return h('div', { id: 'clipBar' },

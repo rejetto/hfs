@@ -23,7 +23,8 @@ export default function App() {
     useTheme()
     i18n.useI18N()
     useLayoutEffect(() => domOn('paste', acceptPasteFiles), []) // paste can target body when the user has not focused anything inside the app
-    const go = useLocation()[1] // expose navigate function for programmatic usage
+    const go = useLocation()[1]
+    // login redirects and plugins use virtual paths, even when a folder is named like the proxy prefix
     getHFS().navigate = (uri: string) => go(getPrefixUrl() + enforceStarting('/', uri))
 
     const auth = useAuthorized()
@@ -65,10 +66,6 @@ function installScript() {
     el.text = s
     el.setAttribute('plugin', el.id = '?customHtmlScript')
     document.head.appendChild(el)
-}
-
-export function navigate(uri: string) {
-    return getHFS().navigate(uri)
 }
 
 const pageState = proxy({ ready: document.readyState === 'complete' })

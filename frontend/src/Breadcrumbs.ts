@@ -48,7 +48,9 @@ function Breadcrumb({ path, label, current, id, disabled }: { disabled?: boolean
             if (disabled) return ev.preventDefault()
             if (!current) return
             ev.preventDefault()
-            void openFileMenu(new DirEntry(decodeURIComponent(path), { p, comment: props?.comment }), ev, [
+            // the prefix is already encoded and is not part of the virtual folder name
+            const folder = decodeURIComponent(path.slice(getPrefixUrl().length))
+            void openFileMenu(new DirEntry(folder, { p, comment: props?.comment }, path), ev, [
                 props?.can_upload && {
                     id: 'create-folder',
                     label: t`Create folder`,

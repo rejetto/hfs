@@ -1,14 +1,14 @@
 // This file is part of HFS - Copyright 2021-2023, Massimo Melina <a@rejetto.com> - License https://www.gnu.org/licenses/gpl-3.0.txt
 
 import { Link } from 'wouter'
-import { navigate } from './App'
+import { navigate } from 'wouter/use-browser-location'
 import {
     createElement as h, Fragment, memo, MouseEvent, useCallback, useEffect, useMemo, useRef, useState, useId
 } from 'react'
 import { useEventListener, useInterval, useMediaQuery, useWindowSize } from 'usehooks-ts'
 import {
     domOn, ErrorMsg, hIcon, onlyTruthy, prefix, isMac, isCtrlKey, hfsEvent, formatTimestamp, restartAnimation,
-    anyDialogOpen, getHFS, useOnResize
+    anyDialogOpen, getHFS, getPrefixUrl, useOnResize
 } from './misc'
 import { Checkbox, CustomCode, Bytes, iconBtn, Spinner } from './components'
 import { Head } from './Head'
@@ -149,7 +149,7 @@ function usePagedFilesList(showSelection: boolean) {
     const timeout = useRef()
     useEventListener('keydown', ev => {
         if (anyDialogOpen()) return // won't work while dialogs are open
-        if (isCtrlKey(ev as any) === 'Backspace' && location.pathname > '/')
+        if (isCtrlKey(ev as any) === 'Backspace' && location.pathname !== getPrefixUrl() + '/')
             return navigate(location.pathname + '..')
         if (ev.metaKey || ev.ctrlKey || ev.altKey) return
         const { key } = ev

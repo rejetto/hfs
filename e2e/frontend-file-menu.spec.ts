@@ -1,5 +1,61 @@
-import { test, expect } from '@playwright/test'
-import { FRONTEND_URL, gotoFrontend } from './common'
+import { test, expect, type Page } from '@playwright/test'
+import { FRONTEND_URL, gotoFrontend, password, username } from './common'
+
+// simulate a mount point without changing the proxy settings of the shared test server
+async function openPrefixedRoot(page: Page, prefix: string) {
+    await page.routeWebSocket(url => url.pathname === prefix + '/~/api/get_file_list', async socket => {
+        socket.send(JSON.stringify([['props', { can_delete: true }], ['+', { n: 'child/' }]]))
+        await socket.close({ code: 1000 })
+    })
+    await page.route('**/~/api/get_file_details', route => route.fulfill({ json: { details: [] } }))
+    await gotoFrontend(page)
+    await page.evaluate(prefix => {
+        HFS.prefixUrl = prefix
+        history.replaceState(null, '', prefix + '/')
+    }, prefix)
+    await expect(page.locator('#breadcrumb-home')).toHaveAttribute('href', prefix + '/')
+    await expect(page.getByRole('link', { name: 'child, Folder' })).toBeVisible()
+}
+
+test('login and plugin navigation keep virtual folders named like the proxy prefix', async ({ page }) => {
+    await openPrefixedRoot(page, '/f1')
+    await page.route('**/f1/~/api/login*', async route => {
+        const url = route.request().url().replace('/f1/~/api/', '/~/api/')
+        const response = await route.fetch({ url })
+        await route.fulfill({ response, json: { ...await response.json(), redirect: '/f1/f2/' } })
+    })
+    await page.getByRole('button', { name: 'Login' }).click()
+    await page.getByRole('textbox', { name: 'Username' }).fill(username)
+    await page.getByRole('textbox', { name: 'Password' }).fill(password)
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await expect(page).toHaveURL(FRONTEND_URL + 'f1/f1/f2/')
+    await page.evaluate(() => HFS.navigate('/f1/'))
+    await expect(page).toHaveURL(FRONTEND_URL + 'f1/f1/')
+    expect(await page.evaluate(() => new HFS.DirEntry('/f1/f2/').uri)).toBe('/f1/f2/')
+})
+
+test('folder actions preserve the encoded proxy prefix exactly once', async ({ page }) => {
+    const prefix = '/R&D/team%20files'
+    await openPrefixedRoot(page, prefix)
+    await page.keyboard.press('Control+Backspace')
+    await expect(page).toHaveURL(new URL(prefix + '/', FRONTEND_URL).href)
+    await page.locator('#breadcrumb-home').click()
+    await expect(page.locator('#menu-entry-rename')).toHaveCount(0)
+    await expect(page.locator('#menu-entry-list')).toHaveAttribute('href', prefix + '/?get=list&folders=*')
+    await page.getByRole('button', { name: 'Close' }).click()
+    const folder = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: 'child, Folder' }) })
+    await folder.getByRole('button', { name: 'Menu' }).click()
+    await page.getByRole('dialog').getByRole('link', { name: 'Open' }).click()
+    await expect(page).toHaveURL(new URL(prefix + '/child/', FRONTEND_URL).href)
+    await page.locator('.breadcrumb').last().click()
+    await expect(page.locator('#menu-prop-folder a')).toHaveAttribute('href', prefix + '/')
+    await page.locator('#menu-prop-folder a').click()
+    await expect(page).toHaveURL(new URL(prefix + '/', FRONTEND_URL).href)
+    await page.getByRole('link', { name: 'child, Folder' }).click()
+    await expect(page).toHaveURL(new URL(prefix + '/child/', FRONTEND_URL).href)
+    await page.keyboard.press('Control+Backspace')
+    await expect(page).toHaveURL(new URL(prefix + '/', FRONTEND_URL).href)
+})
 
 test('file menu opens with synchronous plugin entries while asynchronous entries load', async ({ page }) => {
     await gotoFrontend(page)

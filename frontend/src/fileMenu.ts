@@ -1,6 +1,6 @@
 import {
-    dontBotherWithKeys, formatBytes, getHFS, hfsEvent, hIcon, newDialog, prefix, with_, working,
-    pathEncode, closeDialog, anyDialogOpen, Falsy, operationSuccessful, err2msg, HIDE_IN_TESTS
+    dirname, dontBotherWithKeys, formatBytes, getHFS, hfsEvent, hIcon, newDialog, prefix, with_, working,
+    parentUri, pathEncode, closeDialog, anyDialogOpen, Falsy, operationSuccessful, err2msg, HIDE_IN_TESTS
 } from './misc'
 import { createElement as h, Fragment, isValidElement, MouseEvent, ReactNode, useEffect, useState } from 'react'
 import { Btn, Bytes, Spinner } from './components'
@@ -9,6 +9,7 @@ import { getEntryIcon, MISSING_PERM } from './BrowseFiles'
 import { DirEntry, state } from './state'
 import { deleteFiles } from './menu'
 import { Link, LinkProps } from 'wouter'
+import { navigate } from 'wouter/use-browser-location'
 import { fileShow, getShowComponent } from './show'
 import { alertDialog, promptDialog, toast } from './dialog'
 import { apiCall, useApi } from '@hfs/shared/api'
@@ -76,7 +77,7 @@ export async function openFileMenu(entry: DirEntry, ev: MouseEvent, addToMenu: (
         entry.canDelete() && { id: 'cut', label: t`Cut`, icon: 'cut', onClick: () => close(cut([entry])) },
         isFolder && !entry.web && !entry.cantOpen && { id: 'list', label: t`Get list`, href: uri + '?get=list&folders=*', icon: 'list', target: '_blank' },
     ].filter(Boolean)
-    const folder = entry.n.slice(0, -1 - entry.name.length)
+    const folder = dirname(entry.n) || (entry.n.startsWith('/') ? '/' : '')
     const props = [
         { id: 'name', label: t`Name`, value: entry.name },
         typeof s === 'number' && { id: 'size', label: t`Size`,
@@ -87,7 +88,7 @@ export async function openFileMenu(entry: DirEntry, ev: MouseEvent, addToMenu: (
             id: 'folder',
             label: t`Folder`,
             value: h(Link, {
-                href: (folder.startsWith('/') ? '' : location.pathname) + pathEncode(folder) + '/',
+                href: parentUri(uri),
                 onClick: () => closeDialog(null, true)
             }, folder.replaceAll('/', ' / '))
         },
@@ -241,7 +242,7 @@ async function rename(entry: DirEntry) {
     // location is fully encoded, while entry.uri uses pathEncode
     if (decodeURI(uri) === decodeURI(location.pathname)) //current folder
         return alertDialog(MSG)?.then(() =>
-            getHFS().navigate(uri + '../' + pathEncode(dest) + '/') )
+            navigate(uri + '../' + pathEncode(dest) + '/') )
     // update state instead of re-getting the list
     const newN = n.replace(/(.*?)[^/]+$/, (_,before) => before + dest)
     const newEntry = new DirEntry(newN, { key: n, ...entry }) // by keeping the old key, we avoid unmounting the element, that's causing focus lost
@@ -270,7 +271,7 @@ function updateEntry(entry: DirEntry, cb: (e: DirEntry) => unknown) {
     cb(_.find(state.list, { n: entry.n })!)
 }
 
-export function LinkClosingDialog({ to, reloadDocument, ...props }: LinkProps & { reloadDocument?: boolean }) {
+export function LinkClosingDialog({ to, reloadDocument, ...props }: LinkProps & { to: string, reloadDocument?: boolean }) {
     return reloadDocument ? h('a', { ...props, href: to }) : h(Link, {
         ...props,
         href: '', // workaround to get dialogs and browser-history work correctly
@@ -278,7 +279,7 @@ export function LinkClosingDialog({ to, reloadDocument, ...props }: LinkProps & 
             ev.preventDefault()
             while (anyDialogOpen())
                 await closeDialog()?.closed
-            getHFS().navigate(to)
+            navigate(to)
         }
     })
 }
@@ -290,7 +291,7 @@ export function makeOnClickOpen(entry: DirEntry) {
             return alertDialog(t`Forbidden`, 'warning')
         if (!await loginDialog(true, false)) return // if we get here, login is required, and we can go on only if it succeeds
         if (entry.isFolder && !entry.web) // internal navigation
-            return setTimeout(() => getHFS().navigate(entry.uri)) // couldn't find the reason why navigating sync is reverted, so setTimeout
+            return setTimeout(() => navigate(entry.uri)) // couldn't find the reason why navigating sync is reverted, so setTimeout
         location.href = entry.uri
     }
 }

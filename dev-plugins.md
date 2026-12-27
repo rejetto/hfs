@@ -696,7 +696,7 @@ In frontend you will have access to the `HFS` object of the global scope, which 
   for example alertDialog and newDialog. These are not documented yet, and subject to change without notification,
   but you can study the sources if you are interested in using them.
 - `misc` many functions and constants available in [cross.ts](https://github.com/rejetto/hfs/blob/main/src/cross.ts). These are not documented, probably never will, and are subject to change without notifications, but you can study the sources if you are interested in using them.
-- `navigate(uri: string)` use this if you have to change the page address without causing reload
+- `navigate(uri: string)` opens a virtual path without reloading the page. HFS adds `prefixUrl` automatically, so use `HFS.navigate('/docs/')` even behind a reverse proxy.
 - `emit(name: string, params?: object): any[]` use this to emit a custom event. Prefix name with your plugin name to avoid conflicts.
 - `Icon: ReactComponent` Properties:
     - `name: string` refer to file `icons.ts` for names, but you can also enter an emoji instead.
@@ -720,7 +720,8 @@ In frontend you will have access to the `HFS` object of the global scope, which 
 - `userBelongsTo(groupOrUsername: string | string[]): boolean` returns true if the current account is or belongs to the name(s) specified. 
   Frontend counterpart of `api.ctxBelongsTo`.
 - `DirEntry: class_constructor(n :string, otherProps?: DirEntry)` this is the class of the objects inside `HFS.state.list`;
-  in case you need to add to the list, do it by instantiating this class. E.g. `new HFS.DirEntry(name)`
+  in case you need to add to the list, do it by instantiating this class. E.g. `new HFS.DirEntry(name)`.
+  Supply a decoded name. Relative names use the current folder. Names starting with `/` are relative to the origin, so include the mount path if needed, e.g. `new HFS.DirEntry('/hfs/docs/')` for a server mounted at `/hfs`.
 - `fileShow(entry: DirEntry, options?: { startPlaying: true ): boolean` open file-show on the specified entry.
   Returns falsy if entry is not supported.
 - `copyTextToClipboard(text: string)` self-explanatory.
