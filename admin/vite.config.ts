@@ -10,6 +10,8 @@ const ICON_IMPORT_RE = /import\s*{\s*([^}]+?)\s*}\s*from\s*['"]@mui\/icons-mater
 
 // https://vitejs.dev/config/
 export default defineConfig({
+    // Vite stores its dev server lock and optimized dependencies in the same directory
+    cacheDir: process.env.HFS_TEST_ADMIN_CACHE_DIR,
     customLogger: getLogger(),
     build: {
         outDir: '../dist/admin',
