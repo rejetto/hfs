@@ -27,6 +27,8 @@ Bun trims the runtime for every target. Native builds also use ahead-of-time com
 
 On a Mac, `npm run dist` builds all five ZIPs in `dist/` with the usual checks. To fall back to `pkg`, run `HFS_PACKAGER=pkg npm run dist` or `HFS_PACKAGER=pkg npm run dist-bin`. Both packagers use the same ZIP names. Save the previous ZIP elsewhere before rebuilding the same version.
 
+`npm run dist` stashes tracked changes before building. If you already edited `SOURCE.txt` and the build generates a different list, the script restores your local file and saves the new list in `dist/SOURCE.txt`. Use the new list for the release.
+
 The `release-assets` workflow defaults to Windows with Bun. It tests HFS before signing and verifies Authenticode and startup again after signing. To fall back to `pkg`, select it under **Executable packager**. Enable `include_unix` to add four Linux and macOS jobs to the draft release. Local Windows builds are unsigned.
 
 To test upgrades, run `node scripts/test-binary-update.mjs previous.zip new.zip` with two trusted archives for the same platform. The test serves the new ZIP on loopback, requests the update and rollback through the Admin API, and checks the executable hashes and HTTP responses. It restarts HFS like a service supervisor.
