@@ -3,7 +3,7 @@
 import { Link } from 'wouter'
 import { navigate } from 'wouter/use-browser-location'
 import {
-    createElement as h, Fragment, memo, MouseEvent, useCallback, useEffect, useMemo, useRef, useState, useId
+    createElement as h, Fragment, memo, MouseEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState, useId
 } from 'react'
 import { useEventListener, useInterval, useMediaQuery, useWindowSize } from 'usehooks-ts'
 import {
@@ -35,7 +35,8 @@ export function BrowseFiles() {
     const hasSelectableEntries = useMemo(() => entries.some(entry => entry.canSelect()),
         [entries, props?.can_archive, props?.can_delete_children])
     const { list, paging } = usePagedFilesList(showFilter && hasSelectableEntries)
-    const [bottomBarHeight, setBottomBarHeight] = useState(0)
+    const bottomMenu = useBarHeight()
+    const footer = useBarHeight()
     const menuAtTop = getHFS().menu_at_top
     const menuPanel = h(Fragment, {},
         h(MenuPanel, { hasSelectableEntries }),
@@ -61,31 +62,45 @@ export function BrowseFiles() {
             style: { '--tile-size': tile_size },
         },
             h(CustomCode, { name: 'beforeHeader' }),
+            // keep the menu first in the tab order without putting the paging buttons before the files
+            !menuAtTop && bottomBar('menu', menuPanel, h(FilterBar, { hasSelectableEntries })),
             h(Head, { onTop: menuAtTop && menuPanel }),
             h(CustomCode, { name: 'afterHeader' }),
             props?.comment && h('div', { className: 'entry-comment' }, props.comment),
             menuAtTop && h(FilterBar, { hasSelectableEntries }),
             error ? h(ErrorMsg, { err: error }) : list,
             h(CustomCode, { name: 'afterList' }),
-            menuAtTop && h('div', { id: 'afterListFiller', style: { flex: 1 }}),
-            h('div', {
-                className: 'bottom-bar-stack',
-                // without this, scrolling the list will end with a part of the list covered by the bottom-bar
-                style: { minHeight: bottomBarHeight },
-            }, h('div', {
-                ref: useOnResize(useCallback((_w, h) => setBottomBarHeight(h), [])).refToPass,
-                className: 'bottom-bar-stack-positioner',
-                style: { bottom: itsScrolling ? 0 : undefined },
-            },
+            h('div', { id: 'afterListFiller', style: { flex: 1, order: menuAtTop ? 0 : 2 }}),
+            bottomBar('footer',
                 !error && paging,
                 h(ClipBar),
                 h(CustomCode, { name: 'footer' }),
-                !menuAtTop && h(FilterBar, { hasSelectableEntries }),
-                !menuAtTop && menuPanel,
-            )),
-            !menuAtTop && h('div', { id: 'afterListFiller', style: { flex: 1 }}),
+            ),
         )
     )
+
+    function bottomBar(name: 'menu' | 'footer', ...children: ReactNode[]) {
+        const isMenu = name === 'menu'
+        const { height, ref } = isMenu ? bottomMenu : footer
+        const aboveMenu = !menuAtTop && !isMenu
+        const bottom = aboveMenu ? bottomMenu.height : 0
+        return h('div', {
+            className: isMenu ? 'bottom-bar-stack bottom-menu' : 'bottom-bar-stack',
+            // reserve space for fixed controls so the last file can scroll fully into view
+            style: { minHeight: height },
+        }, h('div', {
+            ref,
+            className: aboveMenu ? 'bottom-footer' : 'bottom-bar-stack-positioner',
+            style: { bottom: itsScrolling ? bottom : undefined },
+        }, ...children))
+    }
+}
+
+function useBarHeight() {
+    const [height, setHeight] = useState(0)
+    // use the actual border box so padding and fractional pixels don't leave gaps between the bars
+    const { refToPass } = useOnResize(useCallback((_w, _h, el) => setHeight(el.getBoundingClientRect().height), []))
+    return { height, ref: refToPass }
 }
 
 function usePagedFilesList(showSelection: boolean) {

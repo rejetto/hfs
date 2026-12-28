@@ -432,13 +432,21 @@ ul.dir {
         padding: min(1vh, 0.5em) 0; // avoid wasting too much vertical space, and no need for horizontal padding as we are using flex to grow
     }
 }
-.bottom-bar-stack-positioner #menu-panel {
-    display: flex;
-    flex-direction: column-reverse;
+.bottom-menu {
+    order: 1;
+    .bottom-bar-stack-positioner {
+        display: flex;
+        flex-direction: column;
+    }
+    #filter-bar { order: -1 }
+    #menu-panel {
+        display: flex;
+        flex-direction: column-reverse;
+    }
 }
-.bottom-bar-stack-positioner {
+.bottom-bar-stack-positioner { padding: .1em 0 }
+.bottom-bar-stack-positioner, .bottom-footer {
     @extend .hide-back;
-    padding: .1em 0;
     position: fixed;
     left: 0; // avoid transforms so fixed plugin content stays anchored to the viewport
     right: 0;

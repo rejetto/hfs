@@ -647,6 +647,29 @@ test('focus typing prefers prefixes and supports substring fallback and leading 
     await expect(entry('prefix-Re\u0301sume\u0301.txt')).toBeFocused()
 })
 
+test('Tab reaches the menu before the files and paging in either position', async ({ page, isMobile, browserName }) => {
+    test.skip(isMobile && browserName === 'webkit', 'iPhone skips links during keyboard navigation')
+    for (const menuAtTop of [false, true]) {
+        await gotoFrontend(page)
+        await page.evaluate(top => {
+            const hfs = (window as any).HFS
+            hfs.menu_at_top = top
+            hfs.state.page_size = 3
+        }, menuAtTop)
+        await expect(page.locator('#paging')).toBeVisible()
+        await page.keyboard.press('Tab')
+        await expect(page.locator('#login-button')).toBeFocused()
+        await page.keyboard.press('Tab')
+        await expect(page.locator('#select-button')).toBeFocused()
+        await page.keyboard.press('Shift+Tab')
+        await expect(page.locator('#login-button')).toBeFocused()
+        await page.locator('#breadcrumb-home').press('Tab')
+        await expect(page.locator('.dir a').first()).toBeFocused()
+        await page.locator('#paging > button').first().press('Shift+Tab')
+        await expect(page.locator('.dir li:last-child :focus')).toHaveCount(1)
+    }
+})
+
 test('filter follows the menu position and keeps its value', async ({ page }) => {
     await gotoFrontend(page)
     await page.getByRole('button', { name: 'Select', exact: true }).click()
