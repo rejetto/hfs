@@ -2,7 +2,8 @@
 
 import { createElement as h, Fragment, ReactNode, useEffect, useRef, useState } from 'react'
 import { FieldProps } from '.'
-import { Autocomplete, InputAdornment, TextField } from '@mui/material'
+import { Autocomplete, IconButton, InputAdornment, TextField } from '@mui/material'
+import { Visibility, VisibilityOff } from '@mui/icons-material'
 import { StandardTextFieldProps } from '@mui/material/TextField/TextField'
 
 export interface StringFieldProps extends FieldProps<string>, Partial<Omit<StandardTextFieldProps, 'label' | 'onChange' | 'value'>> {
@@ -29,6 +30,7 @@ export function StringField({
         }
     })
     const [state, setState] = useState(normalized)
+    const [revealed, setRevealed] = useState(false)
 
     const lastChange = useRef(normalized)
     useEffect(() => {
@@ -44,6 +46,21 @@ export function StringField({
             ...InputProps,
             ...params?.slotProps?.input,
         }
+        const htmlInput = {
+            ...slotProps?.htmlInput,
+            ...inputProps,
+            ...params?.slotProps?.htmlInput,
+        }
+        // plugins may set the password type directly on the native input
+        const password = (htmlInput.type ?? inputSlotProps.type ?? props.type) === 'password'
+        if (password && revealed)
+            htmlInput.type = 'text'
+        const toggle = password && h(IconButton, {
+            size: 'small', edge: 'end', disabled: props.disabled,
+            'aria-label': revealed ? "Hide password" : "Show password",
+            onMouseDown: event => event.preventDefault(), // keep focus on the input to avoid committing edits
+            onClick: () => setRevealed(value => !value),
+        }, h(revealed ? VisibilityOff : Visibility, { fontSize: 'small' }))
         return h(TextField, {
             fullWidth: true,
             ...params,
@@ -57,7 +74,7 @@ export function StringField({
                 input: {
                     ...inputSlotProps,
                     startAdornment: addShortcutAdornment('start', start, inputSlotProps.startAdornment),
-                    endAdornment: addShortcutAdornment('end', end, inputSlotProps.endAdornment),
+                    endAdornment: addShortcutAdornment('end', toggle ? h(Fragment, {}, end, toggle) : end, inputSlotProps.endAdornment),
                 },
                 inputLabel: state || props.placeholder || InputLabelProps || slotProps?.inputLabel ? {
                     shrink: true,
@@ -65,11 +82,7 @@ export function StringField({
                     ...InputLabelProps,
                     ...slotProps?.inputLabel,
                 } : undefined,
-                htmlInput: {
-                    ...slotProps?.htmlInput,
-                    ...inputProps,
-                    ...params?.slotProps?.htmlInput,
-                },
+                htmlInput,
             },
             onChange(ev) {
                 let val = ev.target.value

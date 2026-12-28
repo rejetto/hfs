@@ -14,6 +14,7 @@ export default function PluginOptionsFixture() {
         configDialog: { sx: { maxWidth: '40em' } },
         config: {
             name: { type: 'string', typing: true },
+            smtpPassword: { label: 'SMTP password', inputProps: { type: 'password' }, end: 'SMTP' },
             entries: { type: 'array', label: 'Entries', fields: `() => (${JSON.stringify(fields)})` },
         },
     }) }, 'Open plugin options')
