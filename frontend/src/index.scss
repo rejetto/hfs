@@ -93,7 +93,13 @@ textarea { font-size: 14pt }
 label input[type=checkbox] {
     margin-right: .8em;
 }
-select { text-align: center; } // it is surely cooler on the options dialog
+select {
+    text-align: center;
+    // the native arrow ignores padding but stays inside the border
+    border: .35em solid transparent;
+    padding: 0 .2em;
+    outline: 1px solid var(--mild-contrast);
+}
 
 .hidden { display: none !important }
 
