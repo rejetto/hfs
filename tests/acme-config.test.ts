@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import yaml from 'yaml'
 import { rootCertificates } from 'node:tls'
 import { X509Certificate } from 'node:crypto'
+import { pki } from 'node-forge'
 
 test('DNS settings persist across restart, reject incompatible schemas and unregister plugins', { timeout: 30_000 }, async t => {
     const cwd = await mkdtemp(join(tmpdir(), 'hfs-acme-config-'))
@@ -51,6 +52,25 @@ require(${JSON.stringify(require.resolve('@rejetto/acme-client', { paths: [resol
     settings.dns[0].credentials.token = ''
     const cleared = await first.api('set_acme', { settings })
     assert.equal(cleared.dns[0].credentials.token, '')
+    await t.test('disabling HTTPS clears the renewal error and re-enabling it checks the certificate again', async () => {
+        const { publicKey, privateKey } = pki.rsa.generateKeyPair(2048)
+        const expired = pki.createCertificate()
+        expired.publicKey = publicKey
+        expired.validity.notBefore = new Date(0)
+        expired.validity.notAfter = new Date(1000)
+        expired.sign(privateKey)
+        await first.api('set_config', { values: {
+            https_port: 0, cert: pki.certificateToPem(expired), private_key: pki.privateKeyToPem(privateKey),
+        } })
+        assert.match((await first.api('get_status')).acmeRenewError, /Enter the DNS provider credentials/)
+        await first.api('set_config', { values: { https_port: -1 } })
+        assert.equal((await first.api('get_status')).acmeRenewError, '')
+
+        // a different error proves the old one wasn't just hidden while HTTPS was off
+        await first.api('set_config', { values: { acme_challenge: 'http-01', https_port: 0 } })
+        assert.match((await first.api('get_status')).acmeRenewError, /Select a DNS provider for wildcard certificates/)
+        await first.api('set_config', { values: { https_port: -1 } })
+    })
     settings.dns[0].credentials.token = 'secret-one'
     await first.api('set_acme', { settings })
     const generic = await first.api('get_config', { only: ['acme_dns'] })

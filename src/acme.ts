@@ -1,10 +1,11 @@
 import {
-    Dict, haveTimeout, HOUR, HTTP_FAILED_DEPENDENCY, HTTP_OK, ipForUrl, MINUTE, repeat, formatDate, waitFor,
+    Callback, Dict, haveTimeout, HOUR, HTTP_FAILED_DEPENDENCY, HTTP_OK, ipForUrl, MINUTE, PORT_DISABLED, repeat, formatDate, waitFor,
 } from './misc'
 import { createServer, IncomingMessage, ServerResponse } from 'http'
 import { Middleware } from 'koa'
 import { getNatInfo, getUpnpClient, upnpEnabled, upnpMappingParam } from './nat'
-import { cert, getCertObject, getServerStatus, privateKey } from './listen'
+import { cert, getCertObject, getServerStatus, httpsPortCfg, privateKey } from './listen'
+import { configReady } from './config'
 import { ApiError } from './apiMiddleware'
 import acme from '@rejetto/acme-client'
 import { httpWithBody } from './util-http'
@@ -229,10 +230,22 @@ export async function makeCert(domain: string, email?: string, altNames: string[
 }
 
 export let acmeRenewError = ''
-events.once('httpsReady', () => repeat(HOUR, renewCert))
+let stopRenewal: Callback | undefined
+events.on('httpsReady', () => {
+    // reloading the certificate also emits httpsReady
+    if (!stopRenewal && httpsPortCfg.get() !== PORT_DISABLED)
+        stopRenewal = repeat(HOUR, renewCert)
+})
+configReady.then(() => httpsPortCfg.sub(port => {
+    if (port !== PORT_DISABLED) return
+    stopRenewal?.()
+    stopRenewal = undefined
+    renewCert.cancel!()
+    acmeRenewError = ''
+}))
 
-// checks if the cert is near expiration date, and if so renews it
-const renewCert = debounceAsync(async () => {
+// re-enabling HTTPS during a renewal must queue a fresh check for the current certificate
+const renewCert = debounceAsync(async (stop: Callback) => {
     const [domain, ...altNames] = acmeDomain.get().split(',')
     if (!acmeRenew.get() || !domain) return
     const cert = getCertObject()
@@ -244,6 +257,9 @@ const renewCert = debounceAsync(async () => {
     const renewBefore = (validTo.getTime() - validFrom.getTime()) / 3
     if (now > validFrom && now < validTo && validTo.getTime() - now.getTime() >= renewBefore)
         return console.log("Certificate still good")
-    await makeCert(domain, undefined, altNames)
-        .catch(e => console.log(acmeRenewError = `Error renewing certificate, expiring ${formatDate(validTo)}: ${String(e.message || e)}`))
-}, { retain: HOUR }) // short-lived certificates leave a renew window of just 2 days, and a failed renew is retained as a success here
+    await makeCert(domain, undefined, altNames).catch(e => {
+        if (stop !== stopRenewal) return // ignore late failures from a previous renewal loop
+        acmeRenewError = `Error renewing certificate, expiring ${formatDate(validTo)}: ${String(e.message || e)}`
+        console.log(acmeRenewError)
+    })
+}, { cancelable: true })
