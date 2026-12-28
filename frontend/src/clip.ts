@@ -1,4 +1,5 @@
 import { createElement as h, Fragment } from 'react'
+import { useMediaQuery } from 'usehooks-ts'
 import { DirList, state, useSnapState } from './state'
 import { Btn } from './components'
 import { alertDialog, toast } from './dialog'
@@ -14,13 +15,15 @@ export function ClipBar() {
     const { clip, props } = useSnapState()
     const { t } = useI18N()
     const here = usePath()
+    const isXs = useMediaQuery('(max-width: 30em)')
     if (!clip.length)
         return null
+    const content = isXs ? clip.length : t('n_items', { n: clip.length })
     const there = parentUri(clip[0].uri)
     const hereDecoded = safeDecodeURI(here) // location is fully encoded, while entry uris use pathEncode
     const isThere = hereDecoded === safeDecodeURI(there)
     return h('div', { id: 'clipBar' },
-        h(Btn, { label: t('clipboard', { content: t('n_items', { n: clip.length }), }),
+        h(Btn, { label: t('clipboard', { content }),
             onClick: show, style: { flex: 1 } }),
         h(Btn, { label: t`Paste`, icon: 'paste', onClick: paste, disabled: isThere || _.some(clip, x => safeDecodeURI(x.uri) === hereDecoded) || !props?.can_upload }),
         h(Btn, { label: t`Cancel clipboard`, icon: 'close', onClick: emptyIt }),
