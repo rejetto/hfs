@@ -3202,6 +3202,16 @@ describe('limits', () => {
 })
 
 describe('sessions', () => {
+    test('pending SRP logins keep the account stamp out of the cookie', async () => {
+        for (const user of [username, `missing-${randomId(6)}`]) {
+            const jar = {}
+            await reqApi('loginSrp1', { username: user }, 200, { jar })()
+            const session = readSessionCookie(jar)
+            assert.equal(session.loggingIn.username, user)
+            assert.ok(!('stamp' in session.loggingIn))
+            assert.ok(!('stamp' in session))
+        }
+    })
     test('SRP decoy salts match default dimensions without changing stored salts', async () => {
         const user = `salt-known-${randomId(6)}`.toLowerCase()
         const missing = `salt-missing-${randomId(6)}`.toLowerCase()
@@ -3455,9 +3465,7 @@ describe('sessions', () => {
         }
 
         function sessionId(jar: NonNullable<XRequestOptions['jar']>) {
-            const cookie = Object.values(jar)[0]?.hfs_http
-            assert.ok(cookie)
-            const { sessionId } = JSON.parse(Buffer.from(cookie, 'base64').toString())
+            const { sessionId } = readSessionCookie(jar)
             assert.ok(sessionId)
             return sessionId
         }
@@ -3760,6 +3768,12 @@ describe('sessions', () => {
             await reqApi('del_account', { username: user }, 200, adminReq)().catch(() => {})
         }
     })
+
+    function readSessionCookie(jar: NonNullable<XRequestOptions['jar']>) {
+        const cookie = Object.values(jar)[0]?.hfs_http
+        assert.ok(cookie)
+        return JSON.parse(Buffer.from(cookie, 'base64').toString())
+    }
 })
 
 describe('accounts', () => {
