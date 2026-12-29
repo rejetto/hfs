@@ -20,7 +20,7 @@ import { getSessionId } from './uploadOwners'
 import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { getSessionStamp } from './sessionStamp'
 
-const ongoingLogins:Record<string, SRPServerSessionStep1> = {} // store data that doesn't fit session object
+const ongoingLogins: Record<string, { srpServer: SRPServerSessionStep1, stamp: string | undefined }> = {}
 const keepSessionAlive = defineConfig(CFG.keep_session_alive, true)
 const fakeSrpSecret = randomBytes(32)
 
@@ -102,10 +102,11 @@ export const authApis = {
             const { srpServer, ...rest } = await srpServerStep1(account || fakeSrpAccount(username))
             // keep the public handshake identifier independent of predictable application PRNG state
             const sid = randomUUID()
-            ongoingLogins[sid] = srpServer
+            // the signed cookie is readable, so including the stamp would reveal whether the account exists
+            ongoingLogins[sid] = { srpServer, stamp }
             setTimeout(()=> delete ongoingLogins[sid], 60_000) // client must complete api sequence (loginSrp2) within 1 minute or will be discarded to avoid memory leaks
                                                     // 60-second expiry bounded 5k challenges to ~37 MB in a local saturation test, so an additional cap isn't justified
-            ctx.session.loggingIn = { username, sid, stamp } // temporarily store until process is complete
+            ctx.session.loggingIn = { username, sid }
             return rest
         }
         catch (code: any) {
@@ -137,18 +138,19 @@ export const authApis = {
             return new ApiError(HTTP_SERVER_ERROR)
         if (!ctx.session.loggingIn)
             return new ApiError(HTTP_CONFLICT)
-        const { username, sid, stamp } = ctx.session.loggingIn
+        const { username, sid } = ctx.session.loggingIn
         delete ctx.session.loggingIn
-        const step1 = ongoingLogins[sid]
-        if (!step1)
+        const pending = ongoingLogins[sid]
+        if (!pending)
             return new ApiError(HTTP_NOT_FOUND)
+        const { srpServer, stamp } = pending
         // consume the challenge before the plugin can suspend proof verification
         delete ongoingLogins[sid]
         let success = false
         try {
             // let antibrute queue proof verification and account for preceding failures
             if ((await events.emitAsync('attemptingLogin', { ctx, username, via: 'srp2' }))?.isDefaultPrevented()) return null
-            const M2 = await step1.step2(BigInt(pubKey), BigInt(proof))
+            const M2 = await srpServer.step2(BigInt(pubKey), BigInt(proof))
                 .catch(() => { throw '' }) // falsy value for later
             // an old-password handshake must not mint a session after credentials have been revoked
             const account = getAccount(username)
