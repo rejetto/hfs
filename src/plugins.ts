@@ -4,6 +4,7 @@ import { ctxAdminAccess } from './adminApis'
 import { registerAcmeDnsProvider } from './acmeDns'
 import glob from 'fast-glob'
 import { watchLoad } from './watchLoad'
+import { watchDrive } from './watchDrive'
 import _ from 'lodash'
 import {
     API_VERSION, APP_PATH, COMPATIBLE_API_VERSION, MIME_AUTO, PLUGINS_PUB_URI, EMBEDDED_LANGUAGE, 
@@ -605,6 +606,14 @@ function watchPlugin(id: string, folder: string) {
         if (should === isPluginRunning(id)) return
         return should ? start() : stop()
     }), [enablePlugins, suspendPlugins])
+    const stopDriveWatch = watchDrive(folder, mounted => {
+        // the same directory identity can return with edited helpers and unchanged plugin.js
+        reload.cancel!()
+        unwatch?.()
+        unwatch = undefined
+        if (mounted)
+            refresh()
+    })
     return { refresh, close }
 
     function refresh() {
@@ -620,7 +629,13 @@ function watchPlugin(id: string, folder: string) {
             if (['.js', '.cjs', '.mjs', '.json', '.node'].includes(extname(name)))
                 void reload()
         }), error => { console.warn('Cannot watch plugin helpers', id, String(error)) })
-        const entry = watchLoad(module, onSource)
+        const entry = watchLoad(module, onSource, {
+            failedOnFirstAttempt(error) {
+                // the folder may have returned without its old entrypoint
+                if ((error as NodeJS.ErrnoException).code === 'ENOENT' && getPluginInfo(id))
+                    void onSource('')
+            },
+        })
         unwatch = () => {
             stopWatchingIcons() // when icons/ is absent its watcher shares the plugin directory handle on Bun for Windows
             entry.unwatch()
@@ -635,6 +650,7 @@ function watchPlugin(id: string, folder: string) {
 
     function close() {
         console.debug('Plugin unwatch', id)
+        stopDriveWatch?.()
         reload.cancel!()
         unsub()
         unwatch?.()

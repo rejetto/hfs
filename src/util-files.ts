@@ -3,6 +3,7 @@
 import { access, chmod, lstat, mkdir, readFile, stat } from 'fs/promises'
 import { CFG, Promisable, try_, wait, isWindowsDrive, haveTimeout } from './cross'
 import { defineConfig } from './config'
+import { watchDrive } from './watchDrive'
 import { createWriteStream, mkdirSync, watch, ftruncate, Stats } from 'fs'
 import { basename, dirname, win32 } from 'path'
 import glob from 'fast-glob'
@@ -59,36 +60,56 @@ export async function readFileWithBusyRetry(path: string): Promise<string> {
 }
 
 export function watchDir(dir: string, cb: ()=>void, atStart=false) {
-    let watcher: ReturnType<typeof watch>
+    let watcher: ReturnType<typeof watch> | undefined
     let paused = false
-    try {
-        watcher = watch(dir, controlledCb)
-    }
-    catch {
-        // failing watching the content of the dir, we try to monitor its parent, but filtering events only for our target dir
-        const base = basename(dir)
-        try {
-            watcher = watch(dirname(dir), (event,name) => {
-                if (name !== base) return
-                try {
-                    watcher.close() // if we succeed, we give up the parent watching
-                    watcher = watch(dir, controlledCb) // attempt at passing to a more specific watching
-                }
-                catch {}
-                controlledCb()
-            })
+    const stopDriveWatch = watchDrive(dir, mounted => {
+        close()
+        if (mounted) {
+            install()
+            controlledCb()
         }
-        catch (e) {
-            console.debug(String(e))
-        }
-    }
+    })
+    install()
     if (atStart)
         controlledCb()
     return {
         working() { return Boolean(watcher) },
-        stop() { watcher?.close() },
+        stop() {
+            stopDriveWatch?.()
+            close()
+        },
         pause() { paused = true },
         unpause() { paused = false },
+    }
+
+    function install() {
+        try {
+            watcher = watch(dir, controlledCb)
+        }
+        catch {
+            // watch the parent until the target directory exists
+            const base = basename(dir)
+            try {
+                watcher = watch(dirname(dir), (event, name) => {
+                    if (name !== base) return
+                    try {
+                        const child = watch(dir, controlledCb)
+                        watcher?.close()
+                        watcher = child
+                    }
+                    catch {}
+                    controlledCb()
+                })
+            }
+            catch (e) {
+                console.debug(String(e))
+            }
+        }
+    }
+
+    function close() {
+        watcher?.close()
+        watcher = undefined
     }
 
     function controlledCb() {

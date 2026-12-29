@@ -9,6 +9,7 @@ import { debounceAsync } from './debounceAsync'
 import { onProcessExit, quitting } from './first'
 import events from './events'
 import { statWithTimeout } from './util-files'
+import { watchDrive } from './watchDrive'
 import { walkDir } from './walkDir'
 import { detectNetworkPaths } from './networkPaths'
 import { getNodeName, vfs } from './vfs'
@@ -41,6 +42,7 @@ type Session = {
     plan: ReturnType<typeof directoryCachePlan>
     boundaries: Map<string, DirectoryCache>
     timers: Map<number, ReturnType<typeof setInterval>>
+    drives: Map<string, () => void>
     refreshAll: boolean
     run: () => Promise<void>
 }
@@ -83,7 +85,7 @@ export function initDirectoryCache() {
                 aliasesByTarget: new Map(),
                 unavailable: new Set(previous?.unavailable),
                 failures: new Map(), watchFailures: new Map(), dirty: new Map(), updating: new Set(),
-                watchers: new Map(), parents: new Map(), rootWatching: new Map(),
+                watchers: new Map(), parents: new Map(), drives: new Map(), rootWatching: new Map(),
                 plan, boundaries: modes, timers: new Map(), refreshAll: true,
                 run: debounceAsync(async () => run(current), { wait: 100, maxWait: 1000 }),
             }
@@ -310,7 +312,7 @@ export function getDirectoryCacheState(path: string) {
     if (!current) return
     path = cachePath(current, path)
     if (current.failures.has(path)) return false
-    if (current.directories.has(path) && hasCacheCoverage(current, path)) return true
+    if (current.directories.has(path) && !current.unavailable.has(path) && hasCacheCoverage(current, path)) return true
 }
 
 export function invalidateDirectoryCache(...paths: string[]) {
@@ -344,11 +346,42 @@ export function invalidateDirectoryCache(...paths: string[]) {
 
 function stopSession() {
     if (!session) return
+    for (const stop of session.drives.values())
+        stop()
     session.timers.forEach(clearInterval)
     for (const watcher of session.watchers.values())
         watcher.close()
     for (const watcher of session.parents.values())
         watcher.close()
+}
+
+function driveChanged(current: Session, prefix: string, mounted: boolean) {
+    // include physical targets of junctions and mapped drives as well as configured sources
+    const roots = new Set<string>()
+    for (const [path, mode] of current.boundaries)
+        if (path.startsWith(prefix) && cachePolicy(mode) === 'watch')
+            roots.add(path)
+    for (const [path, watching] of current.rootWatching)
+        if (watching && path.startsWith(prefix))
+            roots.add(path)
+    if (!roots.size) return
+    for (const watchers of [current.watchers, current.parents])
+        for (const [path, watcher] of watchers)
+            if (path.startsWith(prefix)) {
+                watchers.delete(path)
+                watcher.close()
+            }
+    // keep old snapshots out of listings until the returning drive has been scanned
+    for (const path of current.directories.keys())
+        if (path.startsWith(prefix) && cacheBoundary(roots, path))
+            current.unavailable.add(path)
+    if (mounted) {
+        // explicit children can reuse a parent's watcher but are skipped by the parent's recursive scan
+        for (const path of current.plan.sources)
+            if (cacheBoundary(roots, path))
+                roots.add(path)
+        requestRefresh(current, roots)
+    }
 }
 
 function cachePath(current: Session, path: string) {
@@ -625,6 +658,9 @@ function hasCacheCoverage(current: Session, path: string) {
 
 function setAlias(current: Session, alias: string, target: string) {
     deleteAlias(current, alias)
+    // a drive missing at startup recorded its failure under the letter, before its target was known
+    current.failures.delete(alias)
+    current.unavailable.delete(alias)
     current.aliases.set(alias, target)
     addAliasTarget(current, alias, target)
     if ([...current.plan.modes.keys()].some(source => containsPath(alias, source)))
@@ -652,6 +688,12 @@ function deleteAlias(current: Session, alias: string) {
 
 function watchParent(current: Session, path: string) {
     path = normalizeCachePath(path)
+    // drive roots have no parent to notify us when they return
+    if (process.platform === 'win32' && path[1] === ':') {
+        const prefix = path.slice(0, 2)
+        if (!current.drives.has(prefix))
+            current.drives.set(prefix, watchDrive(path, mounted => driveChanged(current, prefix, mounted))!)
+    }
     if (current.parents.has(path) || dirname(path) === path) return
     let parent = dirname(path)
     while (true)

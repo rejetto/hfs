@@ -51,7 +51,7 @@ export function directoryCachePlan(root: VfsNodeStored, getName: (node: VfsNodeS
     }
 }
 
-export function cacheBoundary(roots: ReadonlyMap<string, unknown>, path: string) {
+export function cacheBoundary(roots: ReadonlyMap<string, unknown> | ReadonlySet<string>, path: string) {
     while (!roots.has(path)) {
         const parent = dirname(path)
         if (parent === path) return

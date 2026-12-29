@@ -11,6 +11,10 @@ Anyway, the current working directory (CWD) is printed by HFS in the first lines
 Many things are stored in the CWD, like the plugins you install.
 You can decide a different CWD passing `--cwd SOME_FOLDER` parameter at command line.
 
+On Windows, HFS checks drive letters every five seconds. When a watched drive returns, HFS rereads watched files and folders
+on that drive and reloads its enabled plugins, including changes to their helper files. This also works with the directory cache disabled.
+HFS can miss a drive that disconnects and reconnects between checks.
+
 If you are not sure what your `cwd` is, look in the console, and you'll see that in first lines of your console.
 Here is an example, look at the 6th line:
 ```
@@ -226,6 +230,7 @@ Valid keys in a node are:
   Omit it to inherit from the parent. The root defaults to `false` (Disabled).
   All enabled modes scan at startup. Use `true` to reuse existing watchers without adding any or scheduling rescans.
   Use `watch` to watch for changes, or `1`, `4`, `24` or `168` to also rescan every hour, four hours, day or week.
+  On Windows, HFS rescans watched folders when it detects that their drive has reconnected.
   Watching is usually enough for local folders. Network shares may not send all change notifications. Periodic rescans pick up missed changes.
   Set `false` on a child to exclude its subtree. See [Directory cache](https://github.com/rejetto/hfs/wiki/Directory-cache).
 - `see_without_probing`: for folders whose disk source may be slow or unavailable, show the folder in its parent's list

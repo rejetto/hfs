@@ -32,6 +32,7 @@ test('cache status counts complete snapshots and includes active recursive scans
     await writeFile(join(source, 'first.txt'), 'first')
     await writeFile(join(source, 'child/slow.txt'), 'slow')
     if (process.platform === 'win32') {
+        await writeFile(join(cwd, 'custom.html'), 'original')
         // an old access time makes NTFS notify the watcher when the scan opens child
         const old = new Date(Date.now() - 86_400_000)
         await utimes(join(source, 'child'), old, old)
@@ -69,6 +70,24 @@ global.setInterval = (fn, ms, ...args) => {
     return interval(fn, ms, ...args);
 };
 const metadata = windows ? require(${JSON.stringify(require.resolve('fswin'))}) : fs;
+if (windows) {
+    // simulate unplugging the volume without touching any drive mappings on the test machine
+    const cross = require(${JSON.stringify(resolve(__dirname, '../dist/src/cross.js'))});
+    const repeat = cross.repeat;
+    cross.repeat = (ms, fn) => {
+        if (ms !== 5000) return repeat(ms, fn);
+        global.checkDrives = fn;
+        fn();
+        return () => { delete global.checkDrives };
+    };
+    const drive = require('node:path').parse(${JSON.stringify(source)}).root;
+    metadata.getLogicalDriveListAsync = async () => global.drive === '/detach' ? {} : { [drive[0].toUpperCase()]: 'FIXED' };
+    const stat = fs.stat;
+    fs.stat = async (path, ...args) => {
+        if (global.drive === '/mounting' && path === drive) throw Object.assign(new Error('not ready'), { code: 'ENOENT' });
+        return stat(path, ...args);
+    };
+}
 const method = windows ? 'getAttributesAsync' : 'stat';
 const read = metadata[method];
 metadata[method] = async function(path, ...args) {
@@ -101,6 +120,12 @@ metadata[method] = async function(path, ...args) {
             }
             if (ctx.path === '/weekly') {
                 global.weekly()
+                ctx.body = 'ok'
+                return ctx.stop()
+            }
+            if (['/detach', '/mounting', '/attach'].includes(ctx.path)) {
+                global.drive = ctx.path
+                await global.checkDrives()
                 ctx.body = 'ok'
                 return ctx.stop()
             }
@@ -465,6 +490,46 @@ metadata[method] = async function(path, ...args) {
         await waitFor(async () => (await api('get_file_list', query)).list.length === 2)
     })
 
+    await t.test('Windows reconnects silent watchers and refreshes each share on a returning drive', { skip: process.platform !== 'win32' }, async () => {
+        const root = join(baseDir, 'drive')
+        const nested = join(root, 'nested')
+        const manual = join(baseDir, 'independent')
+        const excluded = join(root, 'excluded')
+        await mkdir(nested, { recursive: true })
+        await mkdir(manual)
+        await mkdir(excluded)
+        const vfs = { source: root, directory_cache: 4, children: [
+            { source: nested, directory_cache: true },
+            { source: excluded, directory_cache: false },
+            { source: manual, directory_cache: true },
+        ] }
+        await api('set_config', { values: { vfs } })
+        await idle()
+        assert.deepEqual(await watchers(root), [root])
+        assert.equal((await fetch(base + '/detach')).status, 200)
+        await waitFor(async () => !(await watchers(root)).length)
+        assert.equal((await fetch(base + '/mounting')).status, 200)
+        assert.equal((await status()).updatingCount, 0)
+        assert.equal((await status()).problemCount, 1)
+        // the disk can be readable again before the next drive check
+        await rename(nested, join(root, 'old'))
+        assert.equal(await listed('/', 'nested/'), false)
+        await mkdir(nested)
+        await writeFile(join(nested, 'offline.txt'), '')
+        await writeFile(join(excluded, 'uncached.txt'), '')
+        await writeFile(join(manual, 'manual.txt'), '')
+        assert.ok(await listed('/nested/', 'offline.txt'))
+        assert.equal((await fetch(base + '/attach')).status, 200)
+        await idle()
+        assert.equal((await status()).problemCount, 0)
+        assert.deepEqual(await watchers(root), [root])
+        assert.equal((await status()).entries, 4)
+        assert.equal(await listed('/independent/', 'manual.txt'), false)
+        await writeFile(join(nested, 'later.txt'), '')
+        await waitFor(async () => (await status()).entries === 5)
+        assert.ok(await listed('/nested/', 'later.txt'))
+    })
+
     await t.test('Windows keeps long paths and locked entries in complete listings', { skip: process.platform !== 'win32' }, async () => {
         const root = join(baseDir, 'long-path')
         const subfolder = 'a'.repeat(140)
@@ -606,6 +671,50 @@ metadata[method] = async function(path, ...args) {
         await api('set_config', { values: { directory_cache: -1, vfs: { source, directory_cache: false } } })
         assert.equal((await api('get_vfs')).root.directory_cache, false)
         assert.equal((await status()).enabled, false)
+    })
+
+    await t.test('Windows restores file, folder and plugin watches with the cache disabled', { skip: process.platform !== 'win32' }, async () => {
+        const plugin = join(cwd, 'plugins/drive-test')
+        await mkdir(plugin)
+        await writeFile(join(plugin, 'plugin.js'), `
+exports.apiRequired = 1
+exports.init = api => {
+    const value = require('./helper')
+    global.starts = (global.starts || 0) + 1
+    api.registerPublicRoute('value', ctx => { ctx.body = value + global.starts })
+}
+`)
+        await writeFile(join(plugin, 'helper.js'), 'module.exports = "original"')
+        await api('set_config', { values: { enable_plugins: ['drive-test'] } })
+        const value = () => fetch(base + '/~/plugins/drive-test/value').then(r => r.text())
+        const html = async () => (await api('get_custom_html')).sections.top
+        await waitFor(async () => await value() === 'original1')
+        assert.equal(await html(), 'original')
+        assert.equal((await fetch(base + '/detach')).status, 200)
+        await mkdir(join(cwd, 'icons'))
+        await edit('offline')
+        assert.equal((await fetch(base + '/attach')).status, 200)
+        await check('offline', 2)
+        await edit('later')
+        await check('later', 3)
+        assert.equal((await fetch(base + '/detach')).status, 200)
+        await rename(join(cwd, 'custom.html'), join(cwd, 'old.html'))
+        await rename(join(plugin, 'plugin.js'), join(plugin, 'old.js'))
+        assert.equal((await fetch(base + '/attach')).status, 200)
+        await waitFor(async () => await html() === '')
+        await waitFor(async () => (await fetch(base + '/~/plugins/drive-test/value')).status === 404)
+
+        async function edit(name: string) {
+            await writeFile(join(cwd, 'custom.html'), name)
+            await writeFile(join(cwd, 'icons', name + '.svg'), name)
+            await writeFile(join(plugin, 'helper.js'), 'module.exports = "' + name + '"')
+        }
+
+        async function check(name: string, starts: number) {
+            await waitFor(async () => await value() === name + starts)
+            assert.equal(await html(), name)
+            assert.equal(await fetch(base + '/~/icons/' + name).then(r => r.text()), name)
+        }
     })
 
     async function watchers(root = baseDir) {

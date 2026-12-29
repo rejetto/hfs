@@ -3,6 +3,7 @@
 import { FSWatcher, watch } from 'fs'
 import fs from 'fs/promises'
 import { readFileWithBusyRetry } from './util-files'
+import { watchDrive } from './watchDrive'
 import { debounceAsync } from './debounceAsync'
 import { BetterEventEmitter } from './events'
 
@@ -14,7 +15,7 @@ type WriteFile = (data: string, options?: { reparse: boolean }) => Promise<void>
 interface WatchLoadReturn { unwatch:WatchLoadCanceller, save: WriteFile, emitter: BetterEventEmitter, getText: () => string | undefined, getPath: () => string }
 export function watchLoad(path:string, parser:(data:any)=>void|Promise<void>, { failedOnFirstAttempt, immediateFirst }:Options={}): WatchLoadReturn {
     let doing = false
-    let cancelled = false
+    let stopped = false
     let watcher: FSWatcher | undefined
     const debounced = debounceAsync<true>(load, { wait: 500, maxWait: 1000, reuseRunning: true, cancelable: true })
     let retry: NodeJS.Timeout
@@ -30,11 +31,21 @@ export function watchLoad(path:string, parser:(data:any)=>void|Promise<void>, { 
             await parser(data)
         emitter.emit('change', last)
     })
+    const stopDriveWatch = watchDrive(path, mounted => {
+        stop()
+        if (mounted) {
+            stopped = false
+            install()
+            // a file deleted while offline has no watcher to deliver the deletion
+            if (!watcher && last)
+                void debounced()
+        }
+    })
     install(true)
     return { unwatch, save, emitter, getText: () => last, getPath: () => path }
 
     function install(first=false) {
-        if (cancelled) return
+        if (stopped) return
         try {
             watcher = watch(path, () => {
                 if (!save.isWorking())
@@ -58,8 +69,13 @@ export function watchLoad(path:string, parser:(data:any)=>void|Promise<void>, { 
     }
 
     function unwatch() {
-        // a pending or running load must not resurrect a watcher cancelled by its owner
-        cancelled = true
+        stopDriveWatch?.()
+        stop()
+    }
+
+    function stop() {
+        // a pending or running load must not resurrect a stopped watcher
+        stopped = true
         debounced.cancel!()
         closeWatcher()
     }
@@ -84,7 +100,7 @@ export function watchLoad(path:string, parser:(data:any)=>void|Promise<void>, { 
                     return ''
                 throw e
             })
-            if (cancelled)
+            if (stopped)
                 return
             if (text === last)
                 return
