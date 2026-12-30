@@ -63,7 +63,10 @@ test('account deletion cleans permission references only with confirmation', { t
 })
 
 for (const via of ['api', 'file', 'offline'] as const)
-    test(`account configuration changes reconcile sessions via ${via}`, { timeout: 25000 }, async t => {
+    test(`account configuration changes reconcile sessions via ${via}`, {
+        // offline changes restart HFS four times, which can exceed 25s on Windows ARM under load
+        timeout: via === 'offline' ? 40000 : 25000,
+    }, async t => {
         const { cwd, start } = await workspace(t)
         const env: NodeJS.ProcessEnv = { HFS_ENV_BOOTSTRAP: 'true', HFS_CREATE_ADMIN: 'initial-password', COOKIE_SIGN_KEYS: 'config-edit-test-key' }
         const observedAccount = join(cwd, 'observed-account.json')

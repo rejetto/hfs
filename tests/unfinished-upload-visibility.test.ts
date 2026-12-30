@@ -185,10 +185,12 @@ test('unfinished uploads are private to their owner and administrators', { timeo
         }
     })
 
-    await t.test('a queued ZIP entry cannot read a private replacement inode', async () => {
-        const blocker = await open(join(share, 'blocker.txt'), 'w')
+    await t.test('a queued ZIP entry cannot read a private replacement inode', async t => {
+        const blockerPath = join(share, 'blocker.txt')
+        const blocker = await open(blockerPath, 'w')
         await blocker.truncate(64 * 1024 * 1024)
         await blocker.close()
+        t.after(() => rm(blockerPath)) // later tests archive the entire share even if this test fails
         await writeFile(join(share, 'zip-public.txt'), 'public-data-00')
         const script = `exports.init = () => {
             const fs = require('fs/promises'), original = fs.rename
@@ -214,7 +216,10 @@ test('unfinished uploads are private to their owner and administrators', { timeo
         const [res] = await response
         res.pause()
         assert.equal(res.statusCode, 200)
-        const publishing = send('/zip-public.txt?existing=overwrite', owner, { method: 'PUT', body: 'private-data-0' })
+        // this PUT is deliberately held until the ZIP finishes, which can exceed the normal request timeout
+        const publishing = send('/zip-public.txt?existing=overwrite', owner, {
+            method: 'PUT', body: 'private-data-0', signal: t.signal,
+        })
         let tail = Buffer.alloc(0)
         try {
             await until(() => api('_zip_publication', {}, admin).then(result => result.waiting))
@@ -232,7 +237,6 @@ test('unfinished uploads are private to their owner and administrators', { timeo
             req.destroy()
             await api('set_config', { values: { server_code: '' } }, admin)
             await publishing
-            await rm(join(share, 'blocker.txt'))
         }
     })
 
@@ -411,7 +415,7 @@ test('unfinished uploads are private to their owner and administrators', { timeo
     }
 
     function send(path: string, headers: Record<string, string>, init: RequestInit={}) {
-        return fetch(base + path, { ...init, headers: { ...headers, ...init.headers }, signal: AbortSignal.timeout(5000) })
+        return fetch(base + path, { signal: AbortSignal.timeout(5000), ...init, headers: { ...headers, ...init.headers } })
     }
 
     async function api(name: string, params: object, headers: Record<string, string>) {
