@@ -15,6 +15,7 @@ import { getStatWorker } from './stat'
 import unzipper from 'unzipper'
 import { warnIfUnicodePathError } from './filePathErrors'
 import { isExcludedPath } from './pathExclusions'
+import { resolveDiskName, sameDiskEntry } from './diskNames'
 
 const fileTimeout = defineConfig(CFG.file_timeout, 3, x => x * 1000)
 // a smart (and a bit arbitrary) way to decide if we need the stat-workers functionality. Without it, we may be a bit faster. We'll see with experience if we need a dedicated configuration.
@@ -24,6 +25,16 @@ const resolveRelativePaths = IS_WINDOWS && Boolean(process.versions.bun)
 // Bun on Windows mishandles relative paths in recursive mkdir/rm and long relative paths in stat/open
 export function fsPath(path: string) {
     return resolveRelativePaths && path && !win32.isAbsolute(path) ? win32.resolve(path) : path
+}
+
+export function sameDiskEntryWithTimeout(a: string, b: string) {
+    return haveTimeout(fileTimeout.compiled(), sameDiskEntry(a, b))
+}
+
+export function resolveDiskNameWithTimeout(parent: string, name: string) {
+    if (IS_WINDOWS || process.platform !== 'linux' && !name.endsWith('.')) return name
+    const timeout = fileTimeout.compiled()
+    return haveTimeout(timeout, resolveDiskName(parent, name, Date.now() + timeout))
 }
 
 // some paths (mostly offline networked ones) can take 20+ seconds to fail

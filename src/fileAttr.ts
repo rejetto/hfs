@@ -1,46 +1,92 @@
 import { KvStorage } from '@rejetto/kvstorage'
 import { access, rename } from 'fs/promises'
-import { onlyTruthy, tryJson } from './cross'
+import { getOrSet, tryJson } from './cross'
 import { onProcessExit } from './first'
 import { utimes } from 'node:fs/promises'
-import { statWithTimeout } from './util-files'
+import { sameDiskEntryWithTimeout, statWithTimeout } from './util-files'
 import { IS_WINDOWS } from './const'
-import { isAbsolute, join, relative } from 'path'
+import { join, relative, resolve, sep } from 'path'
 import { nativeFileAttr } from './nativeFileAttr'
+import { diskPathKey } from './diskNames'
 
 const FN = 'file-attr.kv'
-export const fileAttrDb = new KvStorage({ defaultPutDelay: 1000, maxPutDelay: 5000 })
+// index spellings only, since replacing a file or remounting its volume can change its identity
+const spellings = new Map<string, Set<string>>()
+class FileAttrStorage extends KvStorage {
+    override put(...args: Parameters<KvStorage['put']>) {
+        const writing = super.put(...args)
+        // pending writes are immediately visible to readers, including deletions
+        indexKey(args[0])
+        void writing.catch(() => indexKey(args[0]))
+        return writing
+    }
+}
+export const fileAttrDb = new FileAttrStorage({ defaultPutDelay: 1000, maxPutDelay: 5000 })
+fileAttrDb.on('open', () => {
+    spellings.clear()
+    for (const key of fileAttrDb.keys()) indexKey(key)
+})
 onProcessExit(() => fileAttrDb.close())
 fileAttrDb.open(FN).catch(e =>
     console.error(String(e)))
 const FILE_ATTR_PREFIX = 'user.hfs.' // user. prefix to be linux compatible
 const FILE_ATTR_KEY_SEPARATOR = '|'
+export const ATTR_UPLOADER = 'uploader'
+
+function indexKey(key: string) {
+    const entry = splitFileAttrKey(key)
+    if (!entry) return
+    const bucket = diskPathKey(entry.filePath)
+    if (fileAttrDb.has(key))
+        getOrSet(spellings, bucket, () => new Set<string>()).add(key)
+    else {
+        const paths = spellings.get(bucket)
+        paths?.delete(key)
+        if (!paths?.size) spellings.delete(bucket)
+    }
+}
+
+async function storedKey(path: string, attr: string) {
+    const key = fileAttrKey(path, attr)
+    if (!spellings.size) return key
+    const candidates = spellings.get(diskPathKey(path))
+    let matched: string | undefined
+    for (const other of candidates || []) {
+        const entry = splitFileAttrKey(other)!
+        if (entry.attr !== attr || other !== key && !await sameDiskEntryWithTimeout(path, entry.filePath)) continue
+        // old databases may contain conflicting approvals for two spellings of a single file
+        if (matched) throw Error("Ambiguous file metadata")
+        matched = other
+    }
+    return matched ?? key
+}
 
 /* @param v must be JSON-able or undefined */
 export async function storeFileAttr(path: string, k: string, v: any, fallbackPath = path) {
     const s = await statWithTimeout(path).catch(() => null)
-    const key = fileAttrKey(path, k)
-    const fallbackKey = fallbackPath === path ? key : fileAttrKey(fallbackPath, k)
+    const key = await storedKey(path, k)
+    const fallbackKey = fallbackPath === path ? key : await storedKey(fallbackPath, k)
     // an empty native value may read back as missing, so store an explicit tombstone
     if (s && await nativeFileAttr?.set(path, FILE_ATTR_PREFIX + k, JSON.stringify(v ?? null)).then(() => 1, () => 0)) {
         if (IS_WINDOWS)
             await utimes(path, s.atime, s.mtime) // wait before callers can rename or delete the file, otherwise restoring timestamps can race with them
         // a successful native write supersedes any value from a previous fallback
         if (fileAttrDb.isOpen() && fileAttrDb.has(key))
-            await fileAttrDb.del(key)?.catch(console.error)
+            await fileAttrDb.put(key, undefined, { delay: 0 }).catch(console.error)
         // replace stale destination metadata so it cannot be read if the new native attribute is unavailable
         if (fallbackKey === key || !fileAttrDb.isOpen() || !fileAttrDb.has(fallbackKey))
             return true
     }
-    // a rename waits for metadata, so the normal batch delay would stall every extracted entry
-    return await fileAttrDb.put(fallbackKey, v, fallbackPath === path ? undefined : { delay: 0 })?.then(() => true, (e: any) => {
+    // uploads and extracted entries wait for metadata before publishing each file
+    const immediate = k === ATTR_UPLOADER || fallbackPath !== path
+    return fileAttrDb.put(fallbackKey, v, immediate ? { delay: 0 } : undefined).then(() => true, (e: any) => {
         console.error("Couldn't store metadata on", path, String(e.message || e))
         return false
-    }) ?? true // if put is undefined, the value was already there
+    })
 }
 
 export async function renameWithFileAttr(from: string, to: string, k: string, value: unknown) {
-    const key = fileAttrKey(to, k)
+    const key = await storedKey(to, k)
     const previous = fileAttrDb.isOpen() ? await fileAttrDb.get(key) : undefined
     try {
         // native attributes follow rename; fallback metadata must already use the final path before replacing any bytes
@@ -50,7 +96,8 @@ export async function renameWithFileAttr(from: string, to: string, k: string, va
     }
     catch (error) {
         // a rejected KV write can still change its in-memory value, so preparation failures need rollback too
-        if (fileAttrDb.isOpen()) await fileAttrDb.put(key, previous)
+        if (fileAttrDb.isOpen())
+            await fileAttrDb.put(key, previous, { delay: 0 }).catch(console.error)
         throw error
     }
 }
@@ -58,8 +105,12 @@ export async function renameWithFileAttr(from: string, to: string, k: string, va
 export async function loadFileAttr(path: string, k: string, target?: string) {
     // only native attributes follow the target, the fallback database is keyed by the original path
     const value = await nativeFileAttr?.get(path, FILE_ATTR_PREFIX + k, target).catch(() => null)
-    if (value == null)
-        return fileAttrDb.isOpen() ? await fileAttrDb.get(fileAttrKey(path, k)).catch(console.error) ?? undefined : undefined
+    if (value == null) {
+        if (!fileAttrDb.isOpen()) return
+        // a lookup failure or conflicting approvals must not be interpreted as a file with no metadata
+        const key = await storedKey(path, k)
+        return await fileAttrDb.get(key).catch(console.error) ?? undefined
+    }
     // older HFS versions cleared an attribute by writing zero bytes, overriding any stale database value
     return value.length ? tryJson(value.toString()) ?? undefined : undefined
 }
@@ -79,45 +130,71 @@ export async function purgeFileAttr() {
     console.log(`Removed ${n} entrie(s)`)
 }
 
-export async function moveStoredFileAttrs(fromPath: string, toPath: string) {
-    try {
-        if (fromPath === toPath || !fileAttrDb.isOpen())
-            return
-        const entries = storedFileAttrEntries()
-        const affectedEntries = entries.filter(x => isSameOrInside(fromPath, x.filePath))
-        if (!affectedEntries.length)
-            return
-        const affectedWithValues = await Promise.all(affectedEntries.map(async x => ({
-            ...x,
-            value: await fileAttrDb.get(x.key)
-        })))
-        const oldDestinationKeys = entries.filter(x => isSameOrInside(toPath, x.filePath)).map(x => x.key)
-        // destination attrs must be cleared first because a replaced file may not have all attrs owned by the source
-        await Promise.all(oldDestinationKeys.map(k => fileAttrDb.del(k)))
-        await Promise.all(affectedWithValues.map(async ({ key, filePath, attr, value }) => {
-            const rel = relative(fromPath, filePath)
-            // physical path keys the fallback DB, so filesystem moves must carry descendant entries explicitly
-            await fileAttrDb.put(fileAttrKey(join(toPath, rel), attr), value)
-            await fileAttrDb.del(key)
-        }))
+// resolve source spellings while the original entry still exists, then commit only after the filesystem succeeds
+export async function prepareFileAttrChange(from: string, to?: string, recursive=true) {
+    if (!fileAttrDb.isOpen() || !fileAttrDb.size() || from === to) return
+    const { found: affected } = await under(from)
+    const { found: replaced, unmatched } = to ? await under(to) : { found: [], unmatched: [] }
+    if (!affected.length && !replaced.length && !unmatched.length) return
+    const keep = new Set<string>()
+    const writes = to ? await Promise.all(affected.map(async ({ key, rel, attr }) => {
+        const target = fileAttrKey(join(to, rel), attr)
+        if (keep.has(target)) throw Error("Ambiguous file metadata")
+        keep.add(target)
+        return { key, target, attr, value: await fileAttrDb.get(key) }
+    })) : []
+    return async (uploadAlreadySaved=false) => {
+        try {
+            await Promise.all(writes.map(async ({ key, target, attr, value }) => {
+                if (uploadAlreadySaved && attr === ATTR_UPLOADER) return
+                try { await fileAttrDb.put(target, value, { delay: 0 }) }
+                catch (error) {
+                    // retain the source for recovery, without keeping the replaced file's approval
+                    keep.delete(target)
+                    keep.add(key)
+                    console.error("Couldn't move file metadata", key, target, String(error))
+                }
+            }))
+            // an orphaned spelling may only become an alias after the destination exists
+            const oldEntries = to && unmatched.length ? replaced.concat((await under(to, unmatched)).found) : replaced
+            const remove = new Set(affected.map(x => x.key))
+            for (const { key, attr } of oldEntries) {
+                // comments can survive replacement, approval belongs to the individual upload
+                if (attr === ATTR_UPLOADER ? !uploadAlreadySaved : affected.length)
+                    remove.add(key)
+            }
+            for (const key of keep) remove.delete(key)
+            await Promise.all(Array.from(remove, key => fileAttrDb.put(key, undefined, { delay: 0 })))
+        }
+        // metadata sync must not report a completed filesystem operation as failed
+        catch (error) { console.error("Couldn't update file metadata", from, to, String(error)) }
     }
-    // metadata sync runs after the filesystem mutation, so it must not report the completed file operation as failed
-    catch(e: any) { console.error("Couldn't move metadata in file-attr DB", fromPath, toPath, String(e.message || e)) }
-}
 
-export async function deleteStoredFileAttrs(path: string) {
-    try {
-        if (!fileAttrDb.isOpen())
-            return
-        const keys = storedFileAttrEntries().filter(x => isSameOrInside(path, x.filePath)).map(x => x.key)
-        await Promise.all(keys.map(k => fileAttrDb.del(k)))
+    function* keysUnder(prefix: string) {
+        yield* spellings.get(prefix) || []
+        if (recursive)
+            for (const [bucket, keys] of spellings)
+                if (bucket.startsWith(prefix + sep)) yield* keys
     }
-    // metadata cleanup runs after deletion, so surfacing this would leave clients seeing a false delete failure
-    catch(e: any) { console.error("Couldn't delete metadata from file-attr DB", path, String(e.message || e)) }
-}
 
-function storedFileAttrEntries() {
-    return onlyTruthy(Array.from(fileAttrDb.keys()).map(splitFileAttrKey))
+    async function under(path: string, candidates?: string[]) {
+        const prefix = diskPathKey(path)
+        const depth = prefix.split(sep).length
+        const matches = new Map<string, boolean>()
+        const found = []
+        const unmatched: string[] = []
+        for (const key of candidates || keysUnder(prefix)) {
+            const { filePath, attr } = splitFileAttrKey(key)!
+            const parent = resolve(filePath).split(sep).slice(0, depth).join(sep)
+            if (!matches.has(parent))
+                matches.set(parent, await sameDiskEntryWithTimeout(path, parent))
+            if (matches.get(parent))
+                found.push({ key, attr, rel: relative(parent, filePath) })
+            else
+                unmatched.push(key)
+        }
+        return { found, unmatched }
+    }
 }
 
 function splitFileAttrKey(key: string) {
@@ -133,9 +210,4 @@ function splitFileAttrKey(key: string) {
 
 function fileAttrKey(path: string, attr: string) {
     return path + FILE_ATTR_KEY_SEPARATOR + attr
-}
-
-function isSameOrInside(parent: string, path: string) {
-    const rel = relative(parent, path)
-    return rel === '' || Boolean(rel) && !rel.startsWith('..') && !isAbsolute(rel)
 }

@@ -10,7 +10,7 @@ import { basename, dirname, extname, join, posix, resolve, toNamespacedPath } fr
 import fs from 'fs'
 import {
     isValidFileName, loadFileAttr, pendingPromise, storeFileAttr, try_, createStreamLimiter, pathEncode,
-    CFG, enforceFinal, fsPath, moveStoredFileAttrs, Timeout, waitFor, apiAssertTypes,
+    CFG, enforceFinal, fsPath, prepareFileAttrChange, resolveDiskNameWithTimeout, Timeout, waitFor, apiAssertTypes,
 } from './misc'
 import { defineConfig } from './config'
 import { getDiskSpaceSync } from './util-os'
@@ -26,7 +26,7 @@ import { onProcessExit, quitting } from './first'
 import { deleteUploadOwner, getSessionId, isUnfinishedUploadOwner, registerActiveUpload, setUploadOwner } from './uploadOwners'
 import { getWebdavLockTarget, isWebdavLocked } from './webdav'
 import { ctxAdminAccess } from './adminApis'
-import { renameWithFileAttr } from './fileAttr'
+import { ATTR_UPLOADER, renameWithFileAttr } from './fileAttr'
 import { invalidateDirectoryCache } from './directoryCache'
 
 export const deleteUnfinishedUploadsAfter = defineConfig<undefined|number>(CFG.delete_unfinished_uploads_after, 86_400)
@@ -62,7 +62,6 @@ onProcessExit(() => {
         catch {}
 })
 
-const ATTR_UPLOADER = 'uploader'
 
 export interface UploadMeta {
     username?: string
@@ -160,6 +159,8 @@ export async function uploadWriter(base: VfsNodeWithPath, baseUri: string, filen
         return fail(HTTP_FOOL)
     if (statusCodeForMissingPerm(base, 'can_upload', ctx))
         return fail()
+    // a replacement must carry the same metadata key as the file opened through the VFS
+    filename = await resolveDiskNameWithTimeout(base.source!, filename)
     const fullPath = fsPath(join(base.source!, filename))
     const tempName = getUploadTempFor(fullPath)
     const vfsUri = enforceFinal('/', base.vfsPath || baseUri) + pathEncode(getVirtualName(filename, base, fullPath))
@@ -327,20 +328,24 @@ export async function uploadWriter(base: VfsNodeWithPath, baseUri: string, filen
                 try {
                     const done = await waitFor( // an antivirus may lock the temp file to scan it
                         async () => {
+                            const moveAttrs = await prepareFileAttrChange(tempName, dest, false)
                             await beforeCommit?.(tempName, dest) // delegated editors must recheck authorization and conflicts after writing, including retries; introduced this for the onlyoffice plugin
-                            return rename(tempName, dest).then(() => true, e => e?.code !== 'EBUSY' && Promise.reject(e))
+                            return rename(tempName, dest).then(async () => {
+                                await moveAttrs?.()
+                                return true
+                            }, e => e?.code !== 'EBUSY' && Promise.reject(e))
                         },
                         { timeout: 10_000 })
                     if (!done)
                         throw 'EBUSY'
-                    await moveStoredFileAttrs(tempName, dest)
                     deleteUploadOwner(tempOwnerUri) // the temp URI no longer exists after rename; final ownership is recorded below
                     if (mtime) // so we use it to touch the file
                         await utimes(dest, Date.now() / 1000, mtime / 1000)
                     obj.fullPath = ctx.state.uploadDestinationPath = dest
                     if (!await fillUploadMeta(dest, ctx, true)) {
+                        const restoreAttrs = await prepareFileAttrChange(dest, tempName, false)
                         await rename(dest, tempName)
-                        await moveStoredFileAttrs(dest, tempName)
+                        await restoreAttrs?.()
                         throw Error("couldn't store upload metadata")
                     }
                     if (ctx.query.comment)

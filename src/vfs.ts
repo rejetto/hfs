@@ -7,7 +7,7 @@ import {
     CFG, type DirectoryCache, setHidden, isValidFileName, throw_, VfsPerms, WhoVfs, debounceAsync, pathEncode, fsPath,
     isWhoObject, WHO_ANY_ACCOUNT, WHO_ADMIN, defaultPerms, PERM_KEYS, HTTP_SERVER_ERROR, try_, matches, Promisable,
     statWithTimeout, safeDecodeURIComponent, getUncHost, Who, enforceFinal, hasFinalSlash, normalizeFilenameForPlatform, pendingPromise, PendingPromise,
-    hasNestedMatcherQuantifiers,
+    hasNestedMatcherQuantifiers, getOrSet, sameDiskEntryWithTimeout, resolveDiskNameWithTimeout,
 } from './misc'
 import Koa from 'koa'
 import _ from 'lodash'
@@ -26,6 +26,7 @@ import { canAccessUnfinishedUpload, grantUploadOwnerDelete } from './uploadOwner
 import { getDirectoryCacheState } from './directoryCache'
 import { ApiError } from './ApiError'
 import { isExcludedPath, resolvesToExcludedPath } from './pathExclusions'
+import { diskNameKey, diskPathKey } from './diskNames'
 
 const showHiddenFiles = defineConfig<boolean | typeof DOWNLOAD_ONLY>(CFG.show_hidden_files, false,
     v => v === DOWNLOAD_ONLY ? DOWNLOAD_ONLY : v) // reuse the internalized literal so V8 can compare string identity at runtime
@@ -249,11 +250,34 @@ async function isHiddenFile(path: string) {
 export async function getNodeByName(name: string, parent: VfsNodeWithPath, assumeMissingToBeFolder=false) {
     // does the tree node have a child that goes by this name, otherwise attempt disk
     let virtualName = name
-    let child = parent.children?.find(isSameFilenameAs(name))
     const sameName = isSameFilenameAs(name)
-    const sourceName = Object.entries(parent.rename || {}).find(([, to]) => sameName(to))?.[0] || name
+    let child = parent.children?.find(sameName)
+    // display names take precedence: with { A: B, C: A }, A must resolve to C
+    const asDisplayName = Object.entries(parent.rename || {}).find(([, to]) => sameName(to))
+    const requestedSource = asDisplayName?.[0] || name
+    let sourceName = requestedSource
+    let aliases: string[] | undefined
     if (!child) {
-        child = findSourceChild()
+        if (parent.source && !IS_WINDOWS) {
+            if (!isValidFileName(sourceName)) return
+            // masks, MIME detection and stored attributes must all see the published disk name
+            sourceName = await resolveDiskNameWithTimeout(parent.source, sourceName)
+            if (!asDisplayName) virtualName = sourceName
+        }
+        // collect possible aliases while checking configured children, without probing unrelated mounts
+        const diskKey = !IS_WINDOWS && parent.source && (parent.children?.length || parent.rename)
+            ? diskNameKey(sourceName) : undefined
+        const matches = new Set<string>()
+        // the configured source itself may use the short spelling
+        child = findSourceChild(sourceName === requestedSource ? [sourceName] : [requestedSource, sourceName])
+        if (!child && diskKey !== undefined && parent.source) {
+            for (const from of Object.keys(parent.rename || {}))
+                consider(from.split('/', 1)[0]!)
+            if (matches.size) {
+                aliases = await diskAliases(parent.source, sourceName, matches)
+                if (aliases.length) child = findSourceChild(aliases)
+            }
+        }
         // a shared alias may publish comment storage only through its explicit VFS name
         if (child?.source && isCommentsFileName(basename(child.source))) return
         if (!child && IS_WINDOWS && parent.source) {
@@ -270,6 +294,20 @@ export async function getNodeByName(name: string, parent: VfsNodeWithPath, assum
                     child = candidate
             }
         }
+
+        function findSourceChild(names: string[]) {
+            const normalized = new Set(names.map(normalizeFilename))
+            return parent.children?.find(x => getSourceNames(x, parent).some(source => {
+                if (normalized.has(normalizeFilename(source))) return true
+                consider(source)
+                return false
+            }))
+        }
+
+        function consider(other: string) {
+            if (diskKey !== undefined && other !== sourceName && diskKey === diskNameKey(other))
+                matches.add(other)
+        }
     }
     if (child) { // found as vfs node
         virtualName = getNodeName(child)
@@ -282,22 +320,17 @@ export async function getNodeByName(name: string, parent: VfsNodeWithPath, assum
     async function childFromDisk() {
         if (!parent.source) return
         const ret: VfsNode = {}
-        let onDisk = name
+        let onDisk = sourceName
         if (parent.rename) { // reverse the mapping
-            const entries = Object.entries(parent.rename)
-            // search display names first: with { A: B, C: A }, A must resolve to C rather than be hidden
-            const asDisplayName = entries.find(([, to]) => sameName(to))
-            if (asDisplayName) {
-                onDisk = asDisplayName[0]
+            if (asDisplayName)
                 virtualName = asDisplayName[1]
-            }
             else {
                 if (!await canonicalizeWindowsAlias()) return
                 const sameSourceName = isSameFilenameAs(onDisk)
-                const asPhysicalName = entries.find(([from]) => sameSourceName(from))
+                const asPhysicalName = Object.keys(parent.rename).find(from => sameSourceName(from) || aliases?.includes(from))
                 if (asPhysicalName) return // a VFS rename replaces the original public name
             }
-            ret.rename = renameUnderPath(parent.rename, onDisk)
+            ret.rename = renameUnderPath(parent.rename, onDisk, aliases)
         }
         else if (!await canonicalizeWindowsAlias()) return
         if (!isValidFileName(onDisk)) return
@@ -319,11 +352,24 @@ export async function getNodeByName(name: string, parent: VfsNodeWithPath, assum
             return true
         }
     }
+}
 
-    function findSourceChild(names=[sourceName]) {
-        const normalized = new Set(names.map(normalizeFilename))
-        return parent.children?.find(x => getSourceNames(x, parent).some(source => normalized.has(normalizeFilename(source))))
+// different spellings of a folder can each contribute nested rename rules
+async function diskAliases(parent: string, name: string, candidates: Set<string>) {
+    const aliases: string[] = []
+    for (const other of candidates)
+        if (other !== name && await sameDiskEntryWithTimeout(join(parent, name), join(parent, other)))
+            aliases.push(other)
+    return aliases
+}
+
+function indexRenameSources(rename?: Record<string, string>) {
+    const names = new Map<string, Set<string>>()
+    for (const from of Object.keys(rename || {})) {
+        const name = from.split('/', 1)[0]!
+        getOrSet(names, diskNameKey(name), () => new Set<string>()).add(name)
     }
+    return names
 }
 
 function isCommentsFileName(name: string) {
@@ -374,8 +420,12 @@ async function reviewVfs() {
 
 async function setSourceNames(node: VfsNode, parent: VfsNode) {
     if (!node.source || !parent.source) return
-    const sameParent = normalizeFilename(dirname(resolve(node.source))) === normalizeFilename(resolve(parent.source))
-    if (!sameParent && (!IS_WINDOWS || !await isSameFilePath(dirname(node.source), parent.source))) return
+    const dir = dirname(resolve(node.source))
+    if (normalizeFilename(dir) !== normalizeFilename(resolve(parent.source))) {
+        const sameParent = IS_WINDOWS ? await isSameFilePath(dir, parent.source)
+            : diskPathKey(dir) === diskPathKey(parent.source) && await sameDiskEntryWithTimeout(dir, parent.source)
+        if (!sameParent) return
+    }
     const names = [basename(node.source)]
     const key = sourceNamesKey(node, parent)
     if (IS_WINDOWS) {
@@ -591,14 +641,18 @@ export async function* walkNode(parent: VfsNodeWithPath, options: WalkNodeOption
         const { source } = parent
         const taken = new Set()
         const takenSources = new Set()
+        const configuredNames = indexRenameSources(parent.rename)
         const visitLater: [VfsNodeWithPath, string][] = []
         const children = parent.children || []
         for (const child of children) {
             const nodeName = getNodeName(child)
             const name = prefixPath + nodeName
             taken.add(normalizeFilename(name))
-            for (const sourceName of getSourceNames(child, parent))
-                takenSources.add(normalizeFilename(prefixPath + sourceName))
+            for (const sourceName of getSourceNames(child, parent)) {
+                takenSources.add(normalizeFilename(sourceName))
+                if (!IS_WINDOWS)
+                    getOrSet(configuredNames, diskNameKey(sourceName), () => new Set<string>()).add(sourceName)
+            }
         }
         // share the iterator so a slow mount leaves other probes free, while serial walks preserve entry order
         const pendingChildren = children.values()
@@ -624,8 +678,8 @@ export async function* walkNode(parent: VfsNodeWithPath, options: WalkNodeOption
                     return
             }
 
-            const diskFolders = new Map<string, { node: VfsNodeWithPath, virtualPath: string }>()
-            diskFolders.set('', { node: parent, virtualPath: '' })
+            const diskFolders = new Map<string, { node: VfsNodeWithPath, virtualPath: string, names?: Map<string, Set<string>> }>()
+            diskFolders.set('', { node: parent, virtualPath: '', names: configuredNames })
             try {
                 await walkDir(source, { depth, ctx, hidden: Boolean(hiddenMode), parallelizeRecursion, useCache,
                     onDirectoryEnd: path => { diskFolders.delete(path) },
@@ -638,15 +692,21 @@ export async function* walkNode(parent: VfsNodeWithPath, options: WalkNodeOption
                         return
                     const evaluatedParent = diskFolders.get(parentPath)
                     if (!evaluatedParent) return false
-                    const virtualName = evaluatedParent.node.rename?.[physicalName] || physicalName
+                    // a listed name must resolve to the same virtual entry when opened, including nested renames
+                    const { names, node } = evaluatedParent
+                    const candidates = names?.size && names.get(diskNameKey(physicalName))
+                    const aliases = candidates && (candidates.size > 1 || !candidates.has(physicalName))
+                        ? await diskAliases(node.source!, physicalName, candidates) : undefined
+                    if (!parentPath && takenSources.size && (takenSources.has(normalizeFilename(physicalName))
+                        || aliases?.some(name => takenSources.has(normalizeFilename(name))))) return false
+                    const renamed = aliases?.find(name => node.rename?.[name])
+                    const virtualName = node.rename?.[physicalName] || renamed && node.rename?.[renamed] || physicalName
                     if (virtualName !== physicalName && isExcludedPath(virtualName)) return false
                     const virtualPath = evaluatedParent.virtualPath
                         ? evaluatedParent.virtualPath + '/' + virtualName
                         : virtualName
                     const name = prefixPath + virtualPath
-                    if (taken.size && taken.has(normalizeFilename(name))
-                    || takenSources.size && takenSources.has(normalizeFilename(prefixPath + path))) // taken by vfs node above
-                        return false // false just in case it's a folder
+                    if (taken.size && taken.has(normalizeFilename(name))) return false
                     const matches = !filterName || await filterName(name)
                     if (!matches && !isFolder) return
                     const item = setVfsPath({
@@ -654,7 +714,7 @@ export async function* walkNode(parent: VfsNodeWithPath, options: WalkNodeOption
                         isFolder,
                         source: join(source, path),
                         parent: evaluatedParent.node,
-                        rename: renameUnderPath(evaluatedParent.node.rename, physicalName),
+                        rename: renameUnderPath(node.rename, physicalName, aliases),
                         stats: entry.stats,
                         parentHasDescriptIon,
                     }, virtualName, evaluatedParent.node)
@@ -671,7 +731,7 @@ export async function* walkNode(parent: VfsNodeWithPath, options: WalkNodeOption
                         return null
                     if (path.split('/').length <= depth) {
                         if (cantRecur(item)) return false
-                        diskFolders.set(path, { node: item, virtualPath })
+                        diskFolders.set(path, { node: item, virtualPath, names: item.rename && indexRenameSources(item.rename) })
                     }
                 })
             }
@@ -1087,15 +1147,16 @@ function inheritMasks(item: VfsNode, parent: VfsNode, virtualBasename=getNodeNam
         item.masks = mergeMasks(item.masks, o) // don't change item.masks object as it is the same object of item.original
 }
 
-export function renameUnderPath(rename:undefined | Record<string,string>, path: string) {
-    if (!rename) return rename
+export function renameUnderPath(rename: undefined | Record<string, string>, path: string, aliases?: string[]) {
+    if (!rename) return
     const sameName = isSameFilenameAs(path)
-    rename = Object.fromEntries(Object.entries(rename).map(([k, v]) => {
+    const nested = Object.entries(rename).flatMap(([k, v]) => {
         const i = k.indexOf('/')
-        return [i >= 0 && sameName(k.slice(0, i)) ? k.slice(i + 1) : '', v]
-    }))
-    delete rename['']
-    return _.isEmpty(rename) ? undefined : rename
+        if (i < 0) return []
+        const dir = k.slice(0, i)
+        return sameName(dir) || aliases?.includes(dir) ? [[k.slice(i + 1), v]] : []
+    })
+    return nested.length ? Object.fromEntries(nested) : undefined
 }
 
 events.on('accountRenamed', ({ from, to }) => {

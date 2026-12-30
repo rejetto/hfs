@@ -26,7 +26,7 @@ import { defineConfig } from './config'
 import { expiringCache } from './expiringCache'
 import { XMLParser } from 'fast-xml-parser'
 import _ from 'lodash'
-import { deleteStoredFileAttrs } from './fileAttr'
+import { prepareFileAttrChange } from './fileAttr'
 import { deleteUploadOwner, getNodeMatchingSource, getSessionId } from './uploadOwners'
 import { invalidateDirectoryCache } from './directoryCache'
 
@@ -254,12 +254,16 @@ export const webdav: Koa.Middleware = async (ctx, next) => {
         if (isKnownWebdavAgent && overwriteGraceKey && canOverwrite.has(overwriteGraceKey)) {
             canOverwrite.delete(overwriteGraceKey)
             const node = await urlToNode(resourceKey, ctx)
-            if (node?.source)
-                await rm(node.source)
-                    .then(() => invalidateDirectoryCache(node.source!))
-                    .then(() => deleteStoredFileAttrs(node.source!))
-                    .then(() => deleteUploadOwner(node.vfsPath))
-                    .catch(() => {})
+            if (node?.source) {
+                try {
+                    const deleteAttrs = await prepareFileAttrChange(node.source, undefined, node.isFolder)
+                    await rm(node.source)
+                    invalidateDirectoryCache(node.source)
+                    await deleteAttrs?.()
+                    await deleteUploadOwner(node.vfsPath)
+                }
+                catch {}
+            }
         }
         if (x && ctx.length === undefined) // missing length can make PUT fail
             ctx.req.headers['content-length'] = x

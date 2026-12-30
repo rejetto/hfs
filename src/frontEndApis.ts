@@ -20,7 +20,7 @@ import { mkdir, rename, copyFile, unlink } from 'fs/promises'
 import { basename, dirname, join } from 'path'
 import { getUploadMeta, keepUploadAlive, isUploading, saveUploadMeta, setUploadApproved, whileUploadMetaPending } from './upload'
 import { getNodeMime, isActiveContentMime } from './serveFile'
-import { apiAssertTypes, CFG, join as joinVfs, moveStoredFileAttrs, pathDecode, pathEncode, Who, WHO_ADMIN } from './misc'
+import { apiAssertTypes, CFG, join as joinVfs, prepareFileAttrChange, pathDecode, pathEncode, Who, WHO_ADMIN } from './misc'
 import { deleteUploadOwner, moveUploadOwner, setUploadOwner } from './uploadOwners'
 import { defineConfig, getConfig } from './config'
 import { moveCommentFor, setCommentFor } from './comments'
@@ -252,9 +252,13 @@ export async function moveFiles(uri_from: any, uri_to: any, ctx: Koa.Context, ov
                 try { return await override(srcNode, dest) }
                 finally { invalidateDirectoryCache(dest) }
             }
-            const upload = await getUploadMeta(src)
-            return statusCodeForMissingPerm(srcNode, 'can_delete', ctx)
-                || rename(src, dest).catch(async e => {
+            const denied = statusCodeForMissingPerm(srcNode, 'can_delete', ctx)
+            if (denied) return denied
+            try {
+                const upload = await getUploadMeta(src)
+                const moveAttrs = await prepareFileAttrChange(src, dest, srcNode.isFolder)
+                let uploadAlreadySaved = false
+                await rename(src, dest).catch(async e => {
                     if (e.code !== 'EXDEV') throw e // exdev = different drive
                     await whileUploadMetaPending(dest, async () => {
                         await copyFile(src, dest)
@@ -262,16 +266,17 @@ export async function moveFiles(uri_from: any, uri_to: any, ctx: Koa.Context, ov
                             await unlink(dest)
                             throw Error("couldn't move upload metadata")
                         }
+                        uploadAlreadySaved = Boolean(upload)
                         await unlink(src)
                     })
-                }).then(() => {
-                    invalidateDirectoryCache(src, dest)
-                    return moveStoredFileAttrs(src, dest)
                 })
-                    .then(() => moveUploadOwner(srcNode.vfsPath, destUri, dest))
-                    .then(() => moveCommentFor(src, dest))
-                    .then(() => { if (srcLock) releaseWebdavLock(srcLock, true) })
-                    .catch(e => e.code || String(e))
+                invalidateDirectoryCache(src, dest)
+                await moveAttrs?.(uploadAlreadySaved)
+                await moveUploadOwner(srcNode.vfsPath, destUri, dest)
+                await moveCommentFor(src, dest)
+                if (srcLock) releaseWebdavLock(srcLock, true)
+            }
+            catch (e: any) { return e.code || String(e) }
         }))
     }
 }
@@ -312,9 +317,10 @@ export async function requestedRename(node: VfsNodeWithPath | undefined, newName
         const overwritesAliasedEntry = uri === destUri && destNode?.source
             && !await isSameFilePath(node.source, destNode.source)
         try {
+            const moveAttrs = await prepareFileAttrChange(node.source, destSource!, node.isFolder)
             await rename(node.source, destSource!)
             invalidateDirectoryCache(node.source, destSource!)
-            await moveStoredFileAttrs(node.source, destSource!)
+            await moveAttrs?.()
             // one VFS key cannot preserve ownership while overwriting a different physical alias
             if (overwritesAliasedEntry)
                 await deleteUploadOwner(destUri)

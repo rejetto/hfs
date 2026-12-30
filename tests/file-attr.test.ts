@@ -45,7 +45,7 @@ test('metadata reads use the fallback database when native attributes are unavai
         let open = true
         runInNewContext(outputText, {
             exports, nativeFileAttr, FILE_ATTR_PREFIX: 'user.hfs.', console,
-            fileAttrKey: (path: string, key: string) => path + '|' + key,
+            storedKey: (path: string, key: string) => path + '|' + key,
             fileAttrDb: { isOpen: () => open, get: async (key: string) => entries.get(key) },
         })
         assert.equal(await exports.loadFileAttr('upload.html', 'uploader'), meta)
@@ -83,8 +83,11 @@ test('Windows metadata storage waits for timestamp restoration before returning'
         statWithTimeout: async () => ({ atime: new Date(), mtime: new Date() }),
         nativeFileAttr: { set: async (_path: string, _key: string, value: string) => { nativeValue = value } },
         utimes: () => restoration,
-        fileAttrKey: (path: string, key: string) => path + '|' + key,
-        fileAttrDb: { isOpen: () => true, has: (key: string) => entries.has(key), del: async (key: string) => entries.delete(key) },
+        storedKey: (path: string, key: string) => path + '|' + key,
+        fileAttrDb: { isOpen: () => true, has: (key: string) => entries.has(key), put: async (key: string, value: unknown) => {
+            assert.equal(value, undefined)
+            entries.delete(key)
+        } },
     })
     let finished = false
     const storing = exports.storeFileAttr('upload.tmp', 'test', undefined).then(result => {
