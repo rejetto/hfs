@@ -3,7 +3,7 @@ import { appendFile, lstat, mkdtemp, open, opendir, realpath, rm } from 'fs/prom
 import { tmpdir } from 'node:os'
 import { StringDecoder } from 'node:string_decoder'
 import { IS_WINDOWS } from './const'
-import { join } from 'path'
+import { join, toNamespacedPath } from 'path'
 import { pendingPromise, Promisable } from './cross'
 import { Stats, Dirent, Dir } from 'node:fs'
 import events from './events'
@@ -84,7 +84,7 @@ export async function walkDir(path: string, { depth = 0, hidden = true, parallel
             for await (let entry of entries) {
                 if (isStopped()) break
                 const attributes = IS_WINDOWS && !pluginIterator
-                    ? await fswin.getAttributesAsync(join(base, entry.name)) : undefined
+                    ? await windowsEntryAttributes(join(base, entry.name)) : undefined
                 if (attributes === null) continue
                 if (!hidden && attributes?.IS_HIDDEN) continue
                 if (!hidden && !IS_WINDOWS && entry.name[0] === '.')
@@ -169,6 +169,16 @@ export async function walkDir(path: string, { depth = 0, hidden = true, parallel
                 await job()
         }
     }
+}
+
+async function windowsEntryAttributes(path: string) {
+    // fswin doesn't add the extended path prefix that Node uses for long paths
+    const extended = toNamespacedPath(path)
+    const attrs = await fswin.getAttributesAsync(extended)
+    if (attrs) return attrs
+    // locked system files can still have readable directory entries
+    const [entry] = await fswin.findAsync(extended)
+    return entry ? { ...entry, IS_REPARSE_POINT: Boolean(entry.REPARSE_POINT_TAG) } : null
 }
 
 // node has no resumable directory cursor, so deeper serial walks save names without holding an ancestor handle or a full directory in memory

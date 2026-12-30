@@ -17,7 +17,7 @@ import { promisify } from 'util'
 import { srpClientPart, srpClientSequence } from '../src/srp'
 import * as srp from 'tssrp6a'
 import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statfsSync, statSync } from 'fs'
-import { basename, dirname, join, resolve } from 'path'
+import { basename, dirname, join, resolve, toNamespacedPath } from 'path'
 import { exec } from 'child_process'
 import _ from 'lodash'
 import yaml from 'yaml'
@@ -5193,6 +5193,27 @@ describe('admin', () => {
         }
         finally {
             await reqApi('del_vfs', { uris: ['/'+name] }, data => data?.errors?.[0] === 0, { auth })() // remove
+        }
+    })
+    test('Windows lists long paths and respects hidden attributes', { skip: process.platform !== 'win32' }, async () => {
+        const root = await mkdtemp(join(tmpdir(), 'hfs-long-'))
+        const name = `long-${randomId(6)}`
+        const subfolder = 'a'.repeat(140)
+        const folder = join(root, subfolder)
+        const file = 'b'.repeat(140) + '.txt'
+        const hidden = 'h'.repeat(140) + '.txt'
+        try {
+            await mkdir(folder)
+            await writeFile(join(folder, file), 'long')
+            await writeFile(join(folder, hidden), 'hidden')
+            assert.ok(await fswin.setAttributesAsync(toNamespacedPath(join(folder, hidden)), { IS_HIDDEN: true }))
+            await reqApi('add_vfs', { source: root, name }, 200, { auth })()
+            await reqList(`/${name}/${subfolder}/`, { inList: [file], outList: [hidden] })()
+            await req(`/${name}/${subfolder}/${file}`, /long/)()
+        }
+        finally {
+            await reqApi('del_vfs', { uris: [`/${name}/`] }, 200, { auth })().catch(() => {})
+            await rmAny(root)
         }
     })
     for (const useJunction of [false, true])
