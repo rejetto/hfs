@@ -22,7 +22,7 @@ import { DESCRIPT_ION, DESCRIPT_ION_ALT, usingDescriptIon } from './comments'
 import { isFatalDirectoryWalkError, walkDir } from './walkDir'
 import { Readable } from 'node:stream'
 import { ctxAdminAccess } from './adminApis'
-import { canAccessUnfinishedUpload } from './uploadOwners'
+import { canAccessUnfinishedUpload, grantUploadOwnerDelete } from './uploadOwners'
 
 const showHiddenFiles = defineConfig(CFG.show_hidden_files, false)
 const sourceNames = new Map<string, string[]>()
@@ -453,6 +453,11 @@ export function nodeIsLink(node: VfsNode) {
     return node.url
 }
 
+export function hasCustomPermissionChecks() {
+    // the built-in listener only handles deletion, while plugins may override any permission
+    return events.hasOtherListeners('checkVfsPermission', grantUploadOwnerDelete)
+}
+
 export function hasPermission(node: VfsNode, perm: keyof VfsPerms, ctx: Koa.Context): boolean {
    return !statusCodeForMissingPerm(node, perm, ctx, false)
 }
@@ -488,9 +493,11 @@ export function statusCodeForMissingPerm(node: VfsNode, perm: keyof VfsPerms, ct
         } while (1)
         if (isWhoObject(who) || isWhoVfsPerms(who))
             throw Error(`permission type-guard: ${JSON.stringify(who)}`)
-        const first = checkListeners ? _.max(events.emit('checkVfsPermission', { who, node, perm, ctx })) : undefined
-        if (first !== undefined)
-            return first
+        if (checkListeners && (perm === 'can_delete' || hasCustomPermissionChecks())) {
+            const first = _.max(events.emit('checkVfsPermission', { who, node, perm, ctx }))
+            if (first !== undefined)
+                return first
+        }
 
         return simpleWhoToError(who, ctx)
             ?? throw_(Error(`invalid permission: ${perm}=${try_(() => JSON.stringify(who))}`))
@@ -585,11 +592,13 @@ export async function* walkNode(parent: VfsNodeWithPath, {
         async function produceDisk() {
             if (!source)
                 return
-            const inherited = { ...permsFromParent(parent, {}), source }
-            if (requiredPerm && ctx // no permission, no reason to continue (at least for dynamic elements)
-                && !hasPermission(inherited, requiredPerm, ctx)
-                && !hasDescendantMaskRules(parent, referencedPermKeys(parent, inherited, requiredPerm)))
-                return
+            // plugins can grant access by virtual path, so inherited permissions alone cannot rule out a subtree
+            if (requiredPerm && ctx && !hasCustomPermissionChecks()) {
+                const inherited = { ...permsFromParent(parent, {}), source }
+                if (!hasPermission(inherited, requiredPerm, ctx)
+                    && !hasDescendantMaskRules(parent, referencedPermKeys(parent, inherited, requiredPerm)))
+                    return
+            }
 
             const diskFolders = new Map<string, { node: VfsNodeWithPath, virtualPath: string }>()
             diskFolders.set('', { node: parent, virtualPath: '' })

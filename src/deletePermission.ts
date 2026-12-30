@@ -3,10 +3,8 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import Koa from 'koa'
 import { isWhoObject, PERM_KEYS } from './cross'
 import { HTTP_FORBIDDEN } from './const'
-import events from './events'
-import { grantUploadOwnerDelete } from './uploadOwners'
 import {
-    applyParentToChild, getChildBySource, getVirtualName, hasDescendantMaskRules, hasPermission, permsFromParent,
+    applyParentToChild, getChildBySource, getVirtualName, hasCustomPermissionChecks, hasDescendantMaskRules, hasPermission, permsFromParent,
     referencedPermKeys, renameUnderPath, statusCodeForMissingPerm, urlToNode, VfsNode, VfsNodeWithPath,
 } from './vfs'
 
@@ -37,7 +35,7 @@ export async function checkDeletePermission(node: VfsNodeWithPath, ctx: Koa.Cont
         // skip scanning descendants only when inherited permissions guarantee deletion and no deeper rule or plugin can override them
         if (!parent.children?.length && !hasDescendantMaskRules(parent, keys)
             && !PERM_KEYS.some(key => isWhoObject(inherited[key]))
-            && !events.hasOtherListeners('checkVfsPermission', grantUploadOwnerDelete)
+            && !hasCustomPermissionChecks()
             && !statusCodeForMissingPerm(inherited, 'can_delete', ctx, false, false))
             return true
 
