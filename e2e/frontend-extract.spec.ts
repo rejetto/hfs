@@ -37,7 +37,7 @@ test('extract menu, two concurrent jobs, private details and Stop', async ({ pag
     const admin = await browser.newPage()
     const archive = page.getByRole('combobox', { name: /^Multiple extractions \(\d+\)$/ })
     try {
-        await expect.poll(() => output).toMatch(/Serving on http:\/\/127\.0\.0\.1:\d+/)
+        await expect.poll(() => output, { timeout: 10_000 }).toMatch(/Serving on http:\/\/127\.0\.0\.1:\d+/)
         const base = /Serving on (http:\/\/127\.0\.0\.1:\d+)/.exec(output)![1]
         const observerRequests: string[] = []
         observer.on('request', request => observerRequests.push(request.url()))

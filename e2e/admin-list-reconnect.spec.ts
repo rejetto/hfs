@@ -10,6 +10,7 @@ declare global {
 
 test('list retries preserve complete snapshots only within their window', async ({ page }) => {
     test.skip(!process.env.ADMIN_LIST_URL, 'requires the Admin Vite server')
+    test.setTimeout(40_000) // all scenarios share the deadline and each reloads Admin
     await page.addInitScript(() => {
         Object.assign(window, { HFS: { lang: { en: {} }, session: { username: 'admin', isAdmin: true } } })
         class Source {
