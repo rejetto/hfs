@@ -8,7 +8,7 @@ import { cert, getCertObject, getServerStatus, privateKey } from './listen'
 import { ApiError } from './apiMiddleware'
 import acme from 'acme-client'
 import { debounceAsync } from './debounceAsync'
-import fs from 'fs/promises'
+import { saveCertificate } from './certificateFiles'
 import { acmeDomain, acmeRenew, acmeChallenge, acmeDns } from './acmeConfig'
 import { certificateNames, getDnsProviders, dnsChallengeRecord, waitForDnsRecord, DnsCleanup } from './acmeDns'
 import { getProjectInfo } from './github'
@@ -193,12 +193,9 @@ export async function makeCert(domain: string, email?: string, altNames: string[
         const names = certificateNames([domain, ...altNames])
         const res = await generateSSLCert(names, email)
         progress("Installing certificate")
-        const CERT_FILE = 'acme.cer'
-        const KEY_FILE = 'acme.key'
-        await fs.writeFile(KEY_FILE, res.key, { mode: 0o600 })
-        await fs.writeFile(CERT_FILE, res.cert)
-        cert.set(CERT_FILE)
-        privateKey.set(KEY_FILE)
+        const files = await saveCertificate('acme', res.cert, res.key)
+        cert.set(files.cert)
+        privateKey.set(files.private_key)
         // the admin reads the loaded certificate as soon as we announce completion, even when the paths haven't changed
         const key = res.key.toString()
         if (!await waitFor(() => cert.compiled() === res.cert && privateKey.compiled() === key, { timeout: 10_000 }))
