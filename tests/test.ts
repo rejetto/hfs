@@ -952,6 +952,13 @@ describe('basics', () => {
     test('not-found.custom page overrides default', () =>
         withCustomHtml({ 404: '<strong>custom 404 $MESSAGE</strong>' }, () =>
             req('/missing-custom-404', /^<strong>custom 404 Not found<\/strong>$/)()) )
+    test('Host rejects URL delimiters', async () => {
+        for (const delimiter of ['/', '\\', '?', '#'])
+            await req('/~/admin', 400, { headers: { host: 'files.example' + delimiter + 'path' }, noRedirect: true })()
+    })
+    test('Host accepts IPv6 and ignores forwarded host without a proxy', req('/~/admin', 302, {
+        headers: { host: '[::1]:8081', 'x-forwarded-host': 'files.example/path' }, noRedirect: true,
+    }))
     test('reverse proxy prefix is ignored with proxies disabled', req('/missing-proxy-404',
         { status: 404, re: /href="\/">/ }, { headers: { 'x-forwarded-prefix': '/prefix' } }))
     describe('configured reverse proxy', () => {
@@ -962,6 +969,12 @@ describe('basics', () => {
             await reqApi('set_config', { values: { proxies: 1 } }, 200, adminReq)()
         })
         after(() => reqApi('set_config', { values: { proxies: previous } }, 200, adminReq)())
+        test('forwarded host rejects URL delimiters', req('/~/admin', 400, {
+            headers: { 'x-forwarded-host': 'files.example/path' }, noRedirect: true,
+        }))
+        test('forwarded host accepts a list of hosts with ports', req('/~/admin', 302, {
+            headers: { 'x-forwarded-host': 'files.example:443, proxy.example:8080' }, noRedirect: true,
+        }))
         test('reverse proxy prefix is inserted literally in HTML and redirects', async () => {
             const prefix = '/prefix/team%20files$$1/R&D'
             const htmlPrefix = '/prefix/team%20files$$1/R&amp;D'
