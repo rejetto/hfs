@@ -36,7 +36,7 @@
     "dist-bin-bun": "bun scripts/build-bun.mjs",
     "test-bun-bin": "node --import tsx --test tests/bun-exe.test.ts",
     "dist-bin-pkg": "npm run dist-bin-win && npm run dist-bin-linux && npm run dist-bin-linux-arm && npm run dist-bin-mac && npm run dist-bin-mac-arm",
-    "dist-modules": "cp package.json central.json README.md LICENSE* dist && cd dist && npm pkg delete devDependencies workspaces scripts.postinstall && rm -rf node_modules && npm install --omit=dev && npm shrinkwrap && cd .. && node scripts/prepare-xattr-bindings.js && node scripts/generate-legal.js && node scripts/prune_modules.js",
+    "dist-modules": "cp package.json central.json README.md LICENSE* dist && cd dist && npm pkg delete devDependencies workspaces scripts.postinstall && rm -rf node_modules && npm install --omit=dev && npm shrinkwrap && npm pkg set 'bundleDependencies[0]=@napi-rs/xattr' && cd .. && node scripts/prepare-xattr-bindings.js && node scripts/generate-legal.js && node scripts/prune_modules.js",
     "dist-bin-win": "cd dist && pkg . --public -C gzip -t node24-win-x64 && npx resedit-cli --in hfs.exe --icon 1,../hfs.ico --out hfs.exe && zip hfs-windows-x64-$(jq -r .version ../package.json).zip hfs.exe *.txt -r plugins && cd ..",
     "dist-bin-mac-arm": "cd dist && pkg . --public -C gzip -t node24-macos-arm64 && zip hfs-mac-arm64-$(jq -r .version ../package.json).zip hfs *.txt -r plugins && cd ..",
     "dist-bin-mac": "cd dist && pkg . --public -C gzip -t node24-macos-x64 && zip hfs-mac-x64-$(jq -r .version ../package.json).zip hfs *.txt -r plugins && cd ..",
