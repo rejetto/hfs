@@ -567,7 +567,10 @@ function isWhoVfsPerms(who: WhoVfs | undefined): who is keyof VfsPerms {
     return typeof who === 'string' && (PERM_KEYS as readonly string[]).includes(who)
 }
 
+export type AttributePaths = WeakMap<VfsNode, { source: string, target: string }>
+
 interface WalkNodeOptions {
+    attributePaths?: AttributePaths,
     ctx?: Koa.Context,
     depth?: number,
     prefixPath?: string,
@@ -585,6 +588,7 @@ export async function* walkNode(parent: VfsNodeWithPath, {
     onlyFolders = false,
     onlyFiles = false,
     parallelizeRecursion = true,
+    attributePaths,
 }: WalkNodeOptions = {}) {
     let started = false
     let readable: PendingPromise<void> | undefined
@@ -636,7 +640,7 @@ export async function* walkNode(parent: VfsNodeWithPath, {
         await Promise.all([produceDisk(), ...Array.from({ length: probes }, produceChildren)])
         for (const [item, name] of visitLater) {
             if (stream.destroyed || ctx?.isAborted()) break
-            for await (const x of walkNode(item, { depth: depth - 1, prefixPath: name + '/', ctx, requiredPerm, onlyFolders, onlyFiles, parallelizeRecursion })) {
+            for await (const x of walkNode(item, { depth: depth - 1, prefixPath: name + '/', ctx, requiredPerm, onlyFolders, onlyFiles, parallelizeRecursion, attributePaths })) {
                 if (ctx?.isAborted()) return stream.push(null)
                 if (!await emit(x)) return
             }
@@ -739,7 +743,7 @@ export async function* walkNode(parent: VfsNodeWithPath, {
         async function cantSee(item: VfsNodeWithPath, itemParent: VfsNodeWithPath, virtualName: string) {
             applyParentMasks(item, itemParent, virtualName)
             inheritFromParent(item)
-            if (ctx && !await canAccessUnfinishedUpload(item, ctx)) return true
+            if (ctx && !await canAccessUnfinishedUpload(item, ctx, attributePaths)) return true
             if (ctx && !hasPermission(item, 'can_see', ctx)) return true
             item.isTemp = true
         }

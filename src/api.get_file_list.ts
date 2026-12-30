@@ -1,16 +1,16 @@
 // This file is part of HFS - Copyright 2021-2023, Massimo Melina <a@rejetto.com> - License https://www.gnu.org/licenses/gpl-3.0.txt
 
 import {
-    applyParentToChild, getNodeName, getDefaultFile, hasPermission, masksCouldGivePermission, nodeIsFolder, nodeStats,
+    applyParentToChild, AttributePaths, getNodeName, getDefaultFile, hasPermission, masksCouldGivePermission, nodeIsFolder, nodeStats,
     statusCodeForMissingPerm, urlToNode, VfsNode, VfsNodeWithPath, walkNode
 } from './vfs'
 import { ApiError, ApiHandler } from './apiMiddleware'
 import { mapPlugins } from './plugins'
 import { apiAssertTypes, asyncGeneratorToArray, callAsPromise, textFinder, WHO_NO_ONE } from './misc'
 import { pattern2filter } from './searchPattern'
-import { HTTP_METHOD_NOT_ALLOWED, HTTP_NOT_FOUND } from './const'
+import { HTTP_METHOD_NOT_ALLOWED, HTTP_NOT_FOUND, IS_WINDOWS } from './const'
 import Koa from 'koa'
-import { getCommentFor, areCommentsEnabled } from './comments'
+import { getCommentFor, areCommentsEnabled, usingCommentAttributes } from './comments'
 import { basename } from 'path'
 import { updateConnectionForCtx } from './connections'
 import { ctxAdminAccess } from './adminApis'
@@ -60,7 +60,8 @@ export const get_file_list: ApiHandler = async ({ uri='/', offset, limit, c, onl
     offset = Number(offset)
     limit = Number(limit)
     const { filterName, filterComment, fileMask, depth } = paramsToFilter(rest)
-    const walker = walkNode(node, { ctx: admin ? undefined : ctx, onlyFolders, onlyFiles, depth })
+    const attributePaths: AttributePaths | undefined = !admin && !IS_WINDOWS && usingCommentAttributes() ? new WeakMap() : undefined
+    const walker = walkNode(node, { ctx: admin ? undefined : ctx, onlyFolders, onlyFiles, depth, attributePaths })
     const onDirEntryHandlers = mapPlugins((plug, id) => plug.onDirEntry && { id, cb: plug.onDirEntry })
     const can_upload = admin || hasPermission(node, 'can_upload', ctx)
     const can_delete = admin || hasPermission(node, 'can_delete', ctx)
@@ -102,10 +103,13 @@ export const get_file_list: ApiHandler = async ({ uri='/', offset, limit, c, onl
             let name = getNodeName(sub)
             name = basename(name) || name // on Windows, basename('C:') === ''
             if (filterName && !filterName(name)
-            || fileMask && !nodeIsFolder(sub) && !fileMask(name)
-            || filterComment && !filterComment(await getCommentFor(sub.source) || ''))
+            || fileMask && !nodeIsFolder(sub) && !fileMask(name))
                 continue
-            const entry = await nodeToDirEntry(ctx, sub)
+            const checked = attributePaths?.get(sub)
+            const target = checked && checked.source === sub.source ? checked.target : undefined
+            if (filterComment && !filterComment(await getCommentFor(sub.source, target) || ''))
+                continue
+            const entry = await nodeToDirEntry(ctx, sub, target)
             if (!entry)
                 continue
             const cbParams = { entry, ctx, listUri: uri, node: sub }
@@ -136,7 +140,7 @@ export const get_file_list: ApiHandler = async ({ uri='/', offset, limit, c, onl
         return node.icon?.includes('.') || node.icon // send just true when the icon is specific and must be retrieved by the frontend with ?get=icon, otherwise is a SYS_ICONS
     }
 
-    async function nodeToDirEntry(ctx: Koa.Context, node: VfsNodeWithPath): Promise<DirEntry | null> {
+    async function nodeToDirEntry(ctx: Koa.Context, node: VfsNodeWithPath, target?: string): Promise<DirEntry | null> {
         const { source, url } = node
         const name = getNodeName(node)
         const isFolder = nodeIsFolder(node)
@@ -145,7 +149,7 @@ export const get_file_list: ApiHandler = async ({ uri='/', offset, limit, c, onl
                 ? [undefined, node.comment, undefined] as const
                 : await Promise.all([
                     getDefaultFile(node, ctx).then(x => x ? true : undefined),
-                    node.comment ?? getCommentFor(source),
+                    node.comment ?? getCommentFor(source, target),
                     nodeStats(node).catch(e => {
                         if (!isFolder || !node.children?.length) // folders with virtual children, keep them
                             throw e

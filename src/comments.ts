@@ -23,17 +23,21 @@ export function usingDescriptIon() {
     return commentsStorage.compiled()
 }
 
+export function usingCommentAttributes() {
+    return Boolean(commentsStorage.get())
+}
+
 const COMMENT_ATTR = 'comment'
 
-export async function getCommentFor(path?: string) {
+export async function getCommentFor(path?: string, target?: string) {
     return !path ? undefined : Promise.all([
-        commentsStorage.get() ? loadFileAttr(path, COMMENT_ATTR) : undefined,
+        usingCommentAttributes() ? loadFileAttr(path, COMMENT_ATTR, target) : undefined,
         readFromDescriptIon(path)
     ]).then(([fromAttr, fromIon]) => fromAttr || fromIon || undefined)
 }
 
 export async function setCommentFor(path: string, comment: string) {
-    if (commentsStorage.get())
+    if (usingCommentAttributes())
         return prep(storeFileAttr(path, COMMENT_ATTR, comment || undefined)).then(v => {
             if (v)
                 void setCommentDescriptIon(path, '').catch(() => {})

@@ -2,7 +2,7 @@ import { readFile, realpath, writeFile } from 'node:fs/promises'
 import { try_ } from './cross'
 
 interface NativeFileAttr {
-    get(path: string, key: string): Promise<Buffer | null>
+    get(path: string, key: string, target?: string): Promise<Buffer | null>
     set(path: string, key: string, value: string): Promise<void>
 }
 
@@ -14,7 +14,7 @@ export const nativeFileAttr: NativeFileAttr | undefined = process.platform === '
     const attrs: typeof import('@napi-rs/xattr') = require('@napi-rs/xattr')
     // HFS metadata belongs to the target, while the Unix binding operates on the symlink itself
     return {
-        get: async (path, key) => attrs.getAttribute(await realpath(path), key),
+        get: async (path, key, target) => attrs.getAttribute(target ?? await realpath(path), key),
         set: async (path, key, value) => attrs.setAttribute(await realpath(path), key, value),
     }
 }, () => {

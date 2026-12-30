@@ -51,6 +51,15 @@ test('unfinished uploads are private to their owner and administrators', { timeo
 
     await t.test('innocuous symlinks retain physical ownership', { skip: process.platform === 'win32' }, async () => {
         await symlink(temp, join(share, 'innocent.txt'))
+        await api('set_config', { values: { comments_storage: 'attr+ion' } }, admin)
+        try {
+            await api('comment', { uri: '/innocent.txt', comment: 'owner note' }, owner)
+            const query = { searchComment: 'owner note' }
+            const { list } = await api('get_file_list', query, owner)
+            assert.equal(list.find((e: { n: string }) => e.n === 'innocent.txt')?.comment, 'owner note')
+            assert.deepEqual((await api('get_file_list', query, other)).list, [])
+        }
+        finally { await api('set_config', { values: { comments_storage: '' } }, admin) }
         await assertPrivate('innocent.txt', other)
         assert.equal(await (await send('/innocent.txt', owner)).text(), 'private')
         assert.equal(await (await send('/innocent.txt', admin)).text(), 'private')

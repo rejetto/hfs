@@ -6,7 +6,7 @@ import { onProcessExit } from './first'
 import { defineConfig } from './config'
 import { getCurrentUsername } from './auth'
 import events from './events'
-import { isSameFilePath, nodeStats, normalizeFilename, urlToNode, VfsNode } from './vfs'
+import { AttributePaths, isSameFilePath, nodeStats, normalizeFilename, urlToNode, VfsNode } from './vfs'
 import { basename, resolve } from 'path'
 import { realpath, stat } from 'fs/promises'
 import { realpathSync, Stats } from 'fs'
@@ -84,7 +84,7 @@ export function registerActiveUpload(stats: Pick<Stats, 'dev' | 'ino'>, ctx: Koa
     }
 }
 
-export async function canAccessUnfinishedUpload(node: VfsNode, ctx: Koa.Context) {
+export async function canAccessUnfinishedUpload(node: VfsNode, ctx: Koa.Context, attributePaths?: AttributePaths) {
     if (!node.source)
         return true
     let stats = await nodeStats(node)
@@ -96,7 +96,7 @@ export async function canAccessUnfinishedUpload(node: VfsNode, ctx: Koa.Context)
     const activeOwner = stats && activeUploadOwners.get(`${stats.dev}:${stats.ino}`)
     if (activeOwner)
         return Boolean(ctxAdminAccess(ctx) || matchesOwner(activeOwner, ctx))
-    const source = await uploadSource(node.source)
+    const source = await uploadSource(node.source, node, attributePaths)
     if (!basename(source).startsWith(UPLOAD_TEMP_PREFIX) || ctxAdminAccess(ctx))
         return true
     if ((await getUploadMeta(node.source))?.completed === true)
@@ -122,8 +122,12 @@ export async function canAccessUnfinishedUpload(node: VfsNode, ctx: Koa.Context)
     return false
 }
 
-async function uploadSource(source: string) {
-    return normalizeFilename(await realpath(source).catch(() => resolve(source)))
+async function uploadSource(source: string, node?: VfsNode, attributePaths?: AttributePaths) {
+    const target = await realpath(source).catch(() => undefined)
+    // native attributes need the actual spelling, even when ownership comparisons ignore case
+    if (node && target)
+        attributePaths?.set(node, { source, target })
+    return normalizeFilename(target ?? resolve(source))
 }
 
 export function isUnfinishedUploadOwner(node: VfsNode, ctx: Koa.Context) {

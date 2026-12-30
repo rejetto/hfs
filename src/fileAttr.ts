@@ -81,8 +81,8 @@ export async function storeFileAttr(path: string, k: string, v: any) {
     })
 }
 
-export async function loadFileAttr(path: string, k: string) {
-    const value = await nativeFileAttr?.get(path, FILE_ATTR_PREFIX + k).catch(() => null)
+export async function loadFileAttr(path: string, k: string, target?: string) {
+    const value = await nativeFileAttr?.get(path, FILE_ATTR_PREFIX + k, target).catch(() => null)
     if (value == null) {
         if (!fileAttrDb.isOpen()) return
         // a lookup failure or conflicting approvals must not be interpreted as a file with no metadata
