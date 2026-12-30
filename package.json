@@ -115,6 +115,7 @@
     "yazl": "^3.3.1"
   },
   "overrides": {
+    "get-intrinsic": "1.3.0",
     "vite-prerender-plugin": {
       "node-html-parser": "9.1.0"
     },
