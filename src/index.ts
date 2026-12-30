@@ -10,7 +10,7 @@ import { frontEndApis } from './frontEndApis'
 import { logMw } from './log'
 import { pluginsMiddleware } from './plugins'
 import { throttler } from './throttler'
-import { blockFilter, gzipper, someSecurity, prepareConnection, prepareState, paramsDecoder, sessionMiddleware } from './middlewares'
+import { blockFilter, gzipper, someSecurity, prepareConnection, prepareState, paramsDecoder, sessionMiddleware, validateHost } from './middlewares'
 import { serveSharedFiles, guiFilesMiddleware } from './serveGuiAndSharedFiles'
 import { webdav } from './webdav'
 import './listen'
@@ -43,7 +43,8 @@ httpStream.defaultUA = 'HFS'
 const keys = process.env.COOKIE_SIGN_KEYS?.split(',')
     || [randomBytes(32).toString('base64url')] // cookie signatures need randomness that cannot be reconstructed from observable Math.random() output
 export const app = new Koa({ keys })
-app.use(sessionMiddleware)
+app.use(validateHost)
+    .use(sessionMiddleware)
     .use(selfCheckMiddleware)
     .use(acmeMiddleware)
     .use(prepareConnection)

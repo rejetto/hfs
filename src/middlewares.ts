@@ -2,7 +2,7 @@
 
 import compress from 'koa-compress'
 import Koa from 'koa'
-import { API_URI, DEV, HTTP_TEMPORARY_REDIRECT_KEEP_METHOD, HTTP_UNAUTHORIZED } from './const'
+import { API_URI, DEV, HTTP_BAD_REQUEST, HTTP_TEMPORARY_REDIRECT_KEEP_METHOD, HTTP_UNAUTHORIZED } from './const'
 import { ALLOW_SESSION_IP_CHANGE, CFG, DAY, escapeHTML, hasDirTraversal, isLocalHost, netMatches, normalizeHost, normalizeIp, readRequestBodyLimited, splitAt, try_, tryJson } from './misc'
 import { applyBlock } from './block'
 import { Account, accountCanLogin, accounts, getAccount, getFromAccount } from './perm'
@@ -36,6 +36,15 @@ export const gzipper = compress({
     br: false, // disable brotli
     filter: type=> /^text|javascript$|wasm$|xml$|json$|ttf$|otf$/i.test(type),
 })
+
+export const validateHost: Koa.Middleware = (ctx, next) => {
+    // URL delimiters can make Koa's host and the authority in ctx.URL disagree
+    const invalid = /[/?#\\]/
+    if (invalid.test(ctx.get('host')) || ctx.app.proxy && invalid.test(ctx.get('x-forwarded-host')))
+        ctx.status = HTTP_BAD_REQUEST
+    else
+        return next()
+}
 
 let proxyDetected: undefined | Koa.Context
 export let cloudflareDetected: undefined | Date
