@@ -21,7 +21,7 @@ import { serveGuiFiles } from './serveGuiFiles'
 import mount from 'koa-mount'
 import { baseUrl } from './listen'
 import {
-    deleteStoredFileAttrs, filterMapGenerator, isValidFileName, loadFileCached, pathEncode,
+    prepareFileAttrChange, filterMapGenerator, isValidFileName, loadFileCached, pathEncode,
     pathDecodeSegments, safeDecodeURIComponent, try_, enforceFinal,
 } from './misc'
 import { roots } from './roots'
@@ -121,8 +121,9 @@ export const serveSharedFiles: Koa.Middleware = async (ctx, next) => {
                 return
             if ((await events.emitAsync('deleting', { node, ctx }))?.isDefaultPrevented())
                 return ctx.status = HTTP_FAILED_DEPENDENCY
+            const deleteAttrs = await prepareFileAttrChange(source, undefined, node.isFolder)
             await rm(source, { recursive: true })
-            await deleteStoredFileAttrs(source)
+            await deleteAttrs?.()
             deleteUploadOwner(node.vfsPath)
             void setCommentFor(source, '') // necessary only to clean a possible descript.ion or kvstorage
             return ctx.status = HTTP_OK

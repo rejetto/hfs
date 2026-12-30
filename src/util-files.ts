@@ -11,10 +11,21 @@ import { finished } from 'stream/promises'
 import { Readable } from 'stream'
 import { getStatWorker } from './stat'
 import unzipper from 'unzipper'
+import { resolveDiskName, sameDiskEntry } from './diskNames'
 
 const fileTimeout = defineConfig(CFG.file_timeout, 3, x => x * 1000)
 // a smart (and a bit arbitrary) way to decide if we need the stat-workers functionality. Without it, we may be a bit faster. We'll see with experience if we need a dedicated configuration.
 const disableStatWorkers = Number(process.env.UV_THREADPOOL_SIZE) >= 10
+
+export function sameDiskEntryWithTimeout(a: string, b: string) {
+    return haveTimeout(fileTimeout.compiled(), sameDiskEntry(a, b))
+}
+
+export function resolveDiskNameWithTimeout(parent: string, name: string) {
+    if (IS_WINDOWS || process.platform !== 'linux' && !name.endsWith('.')) return name
+    const timeout = fileTimeout.compiled()
+    return haveTimeout(timeout, resolveDiskName(parent, name, Date.now() + timeout))
+}
 
 // some paths (mostly offline networked ones) can take 20+ seconds to fail
 export async function statWithTimeout(path: string) {
